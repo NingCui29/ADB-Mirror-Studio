@@ -1,4 +1,5 @@
 using AdbMirrorStudio.Domain.Devices;
+using AdbMirrorStudio.Application.Devices;
 
 namespace AdbMirrorStudio.Application.Adb;
 
@@ -16,6 +17,9 @@ public interface IAdbService
     Task<bool> IsOnlineAsync(string serial, CancellationToken cancellationToken = default);
     Task<DeviceDetails> GetDeviceDetailsAsync(string serial, CancellationToken cancellationToken = default);
     Task<DevicePerformanceCounters> GetPerformanceCountersAsync(string serial, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    Task<PerformanceFrameCounter> GetPerformanceFrameCounterAsync(string serial, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    Task<PerformancePlatform?> GetPerformancePlatformAsync(string serial, CancellationToken cancellationToken = default) => Task.FromResult<PerformancePlatform?>(null);
+    Task<string?> GetPerformanceAppVersionAsync(string serial, string package, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
     Task<string> CaptureScreenshotAsync(string serial, string localPath, CancellationToken cancellationToken = default);
     Task<string> GetLogcatSnapshotAsync(string serial, int maxLines = 500, CancellationToken cancellationToken = default);
     Task<string> PullFileAsync(string serial, string remotePath, string localDirectory, CancellationToken cancellationToken = default);
@@ -29,7 +33,8 @@ public interface IAdbService
     Task ExecuteUiStepAsync(string serial, UiTestStep step, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }
 
-public sealed class AdbCommandException(string message, int? exitCode = null) : Exception(message)
+public sealed class AdbCommandException(string message, int? exitCode = null, bool timedOut = false) : Exception(message)
 {
     public int? ExitCode { get; } = exitCode;
+    public bool TimedOut { get; } = timedOut;
 }

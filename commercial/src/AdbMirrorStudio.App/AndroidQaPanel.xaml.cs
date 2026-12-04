@@ -10,6 +10,19 @@ namespace AdbMirrorStudio.App;
 
 public sealed partial class AndroidQaPanel : UserControl
 {
+    internal void SetGlassSurface(Microsoft.UI.Xaml.Media.Brush? surface)
+    {
+        if (surface is null)
+        {
+            Inspector.ClearValue(Border.BackgroundProperty);
+            Plan.ClearValue(Border.BackgroundProperty);
+        }
+        else
+        {
+            Inspector.Background = surface;
+            Plan.Background = surface;
+        }
+    }
     private readonly List<UiTestStep> _steps = [];
     private IReadOnlyList<UiTestNode> _filteredNodes = [];
     private MainViewModel? _model;

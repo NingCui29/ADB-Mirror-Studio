@@ -28,11 +28,14 @@ internal sealed partial class MirrorToolbarWindow : Window
     {
         Owner = owner;
         Title = $"{session.DeviceSerial} · 设备快捷控制";
-        Closed += (_, _) => _closed = true;
-        var root = new Grid
+        var mainWindow = (Microsoft.UI.Xaml.Application.Current as App)?.MainWindow;
+        var root = new Grid();
+        UpdateAppearance();
+        if (mainWindow is not null) mainWindow.AppearanceChanged += UpdateAppearance;
+        Closed += (_, _) =>
         {
-            RequestedTheme = ElementTheme.Dark,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 38, 38, 38))
+            _closed = true;
+            if (mainWindow is not null) mainWindow.AppearanceChanged -= UpdateAppearance;
         };
         _buttons.HorizontalAlignment = HorizontalAlignment.Center;
         _buttons.VerticalAlignment = VerticalAlignment.Center;
@@ -67,6 +70,16 @@ internal sealed partial class MirrorToolbarWindow : Window
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
         if (!MirrorWindowNative.Attach(handle, owner)) Close();
+
+        void UpdateAppearance()
+        {
+            bool dark = mainWindow?.Appearance == "Dark";
+            root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+            root.Background = mainWindow?.Appearance == "Glass"
+                ? StudioPopupMaterial.Create(mainWindow.ReduceGlassTransparency)
+                : new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 23, 24, 26)
+                    : Windows.UI.Color.FromArgb(255, 246, 243, 237));
+        }
 
         void Run(int? keyCode)
         {

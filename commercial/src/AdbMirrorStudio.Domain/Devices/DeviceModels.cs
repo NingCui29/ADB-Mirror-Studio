@@ -68,6 +68,8 @@ public sealed record DevicePerformanceCounters(
     double? DdrUsagePercent = null,
     long? DdrFrequencyHertz = null,
     string? DdrSource = null,
-    bool DdrAccessRestricted = false);
+    bool DdrAccessRestricted = false,
+    bool CpuAvailable = true,
+    bool GpuAccessRestricted = false);
 
 public sealed record InstalledApp(string PackageName, bool IsSystemApp = false);

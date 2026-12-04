@@ -409,9 +409,10 @@ public sealed class AdbServiceTransferTests : IDisposable
 
         await service.PushFileAsync("device", local, "/sdcard/my files & docs/");
         Assert.Equal("/sdcard/my files & docs/报告 & 'final'.txt", runner.LastRequest!.Arguments[^1]);
-        await service.PullFileAsync("device", "/sdcard/my files & docs/报告 & 'final'.txt", _directory);
+        var downloads = Path.Combine(_directory, "downloads");
+        await service.PullFileAsync("device", "/sdcard/my files & docs/报告 & 'final'.txt", downloads);
         Assert.Equal("/sdcard/my files & docs/报告 & 'final'.txt", runner.LastRequest!.Arguments[^2]);
-        Assert.Equal("downloaded file", await File.ReadAllTextAsync(Path.Combine(_directory, "报告 & 'final'.txt")));
+        Assert.Equal("downloaded file", await File.ReadAllTextAsync(Path.Combine(downloads, "报告 & 'final'.txt")));
         await Assert.ThrowsAsync<ArgumentException>(() => service.PushFileAsync("device", local, "relative/path"));
         await Assert.ThrowsAsync<ArgumentException>(() => service.PushFileAsync("device", local, "/sdcard/new\nline"));
     }

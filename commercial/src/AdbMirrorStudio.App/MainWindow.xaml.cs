@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
 using WinRT.Interop;
 
@@ -9,13 +10,18 @@ namespace AdbMirrorStudio.App;
 public sealed partial class MainWindow : Window
 {
     private bool _isClosing;
+    private bool _drawGlass;
+    private bool _glassRenderQueued;
+    private AppWindowPresenterKind _previousPresenter;
+    internal string Appearance { get; private set; } = "Light";
+    internal bool ReduceGlassTransparency { get; private set; }
+    internal event Action? AppearanceChanged;
     public MainWindow(AppServices services)
     {
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.Title = "ADB Mirror Studio";
-        VersionText.Text = AppVersionInfo.DisplayVersion;
+        AppWindow.Title = "Mirror Studio";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
         UpdateTitleBarColors();
@@ -23,22 +29,74 @@ public sealed partial class MainWindow : Window
         RootFrame.Navigate(typeof(MainPage), services);
     }
 
-    internal void ApplyTheme(string theme)
+    internal void ApplyTheme(string theme, bool reduceGlassTransparency)
     {
         if (_isClosing) return;
+        Appearance = theme is "Glass" or "Dark" ? theme : "Light";
+        ReduceGlassTransparency = reduceGlassTransparency;
         RootLayout.RequestedTheme = theme switch
         {
-            "Light" => ElementTheme.Light,
             "Dark" => ElementTheme.Dark,
-            _ => ElementTheme.Default
+            _ => ElementTheme.Light
         };
+        bool glass = theme == "Glass";
+        GlassBackdrop.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        _drawGlass = glass && !reduceGlassTransparency;
+        UpdateGlassVisibility();
+        QueueGlassRender();
         UpdateTitleBarColors();
+        AppearanceChanged?.Invoke();
     }
 
-    internal void PrepareForShutdown()
+    private void UpdateGlassVisibility()
+    {
+        bool glass = _drawGlass && AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen;
+        var visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        GlassBackdropImage.Visibility = visibility;
+        GlassLight.Visibility = visibility;
+        GlassEdge.Visibility = visibility;
+        GlassReducedFill.Visibility = glass ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RootLayout_SizeChanged(object sender, SizeChangedEventArgs args) => QueueGlassRender();
+
+    private void QueueGlassRender()
+    {
+        if (_isClosing || !_drawGlass || _glassRenderQueued) return;
+        _glassRenderQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _glassRenderQueued = false;
+            if (_isClosing || !_drawGlass || RootLayout.ActualWidth < 2 || RootLayout.ActualHeight < 2) return;
+            GlassBackdropImage.Source = GlassBackdropRenderer.Render(RootLayout.ActualWidth, RootLayout.ActualHeight);
+        });
+    }
+
+    private void RootLayout_PointerMoved(object sender, PointerRoutedEventArgs args)
+    {
+        if (GlassEdge.Visibility != Visibility.Visible || RootLayout.ActualWidth <= 0 || RootLayout.ActualHeight <= 0) return;
+        var point = args.GetCurrentPoint(RootLayout).Position;
+        var origin = new Windows.Foundation.Point(Math.Clamp(point.X / RootLayout.ActualWidth, 0, 1),
+            Math.Clamp(point.Y / RootLayout.ActualHeight, 0, 1));
+        GlassGlint.Center = origin;
+        GlassGlint.GradientOrigin = origin;
+        GlassSheen.Center = origin;
+        GlassSheen.GradientOrigin = origin;
+    }
+
+    internal void SetMirrorFullscreen(bool enable)
+    {
+        if (enable) _previousPresenter = AppWindow.Presenter.Kind;
+        AppWindow.SetPresenter(enable ? AppWindowPresenterKind.FullScreen : _previousPresenter);
+        AppTitleBar.Visibility = enable ? Visibility.Collapsed : Visibility.Visible;
+        TitleBarRow.Height = new GridLength(enable ? 0 : 56);
+        UpdateGlassVisibility();
+        QueueGlassRender();
+    }
+
+    internal async Task PrepareForShutdownAsync()
     {
         _isClosing = true;
-        (RootFrame.Content as MainPage)?.Shutdown();
+        if (RootFrame.Content is MainPage page) await page.ShutdownAsync();
     }
 
     private void RootLayout_ActualThemeChanged(FrameworkElement sender, object args) => UpdateTitleBarColors();

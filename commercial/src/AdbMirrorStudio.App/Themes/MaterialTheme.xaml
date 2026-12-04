@@ -16,15 +16,15 @@
             <SolidColorBrush x:Key="SkyOnPrimaryContainerBrush" Color="#075B8B" />
             <SolidColorBrush x:Key="SkySecondaryContainerBrush" Color="#EBF1F7" />
             <SolidColorBrush x:Key="SkyOnSecondaryContainerBrush" Color="#364E63" />
-            <SolidColorBrush x:Key="SkySurfaceBrush" Color="#F1F4F8" />
-            <SolidColorBrush x:Key="SkySurfaceContainerLowestBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="SkySurfaceContainerLowBrush" Color="#E7EDF4" />
-            <SolidColorBrush x:Key="SkySurfaceContainerBrush" Color="#EDF2F7" />
-            <SolidColorBrush x:Key="SkySurfaceContainerHighBrush" Color="#DDE6F0" />
-            <SolidColorBrush x:Key="SkyOnSurfaceBrush" Color="#1B2B3B" />
-            <SolidColorBrush x:Key="SkyOnSurfaceVariantBrush" Color="#637588" />
+            <SolidColorBrush x:Key="SkySurfaceBrush" Color="#F6F3ED" />
+            <SolidColorBrush x:Key="SkySurfaceContainerLowestBrush" Color="#FFFCF7" />
+            <SolidColorBrush x:Key="SkySurfaceContainerLowBrush" Color="#EBE7E0" />
+            <SolidColorBrush x:Key="SkySurfaceContainerBrush" Color="#F0ECE5" />
+            <SolidColorBrush x:Key="SkySurfaceContainerHighBrush" Color="#E4DED5" />
+            <SolidColorBrush x:Key="SkyOnSurfaceBrush" Color="#252423" />
+            <SolidColorBrush x:Key="SkyOnSurfaceVariantBrush" Color="#5D5A55" />
             <SolidColorBrush x:Key="SkyOutlineBrush" Color="#60768C" />
-            <SolidColorBrush x:Key="SkyOutlineVariantBrush" Color="#BBC8D6" />
+            <SolidColorBrush x:Key="SkyOutlineVariantBrush" Color="#D4CEC4" />
             <!-- Structural dividers stay quieter than interactive outlines. -->
             <SolidColorBrush x:Key="SkyControlOutlineBrush" Color="#77899B" />
             <StaticResource x:Key="SkyPresetSelectedBorderBrush" ResourceKey="SkyPrimaryBrush" />
@@ -166,15 +166,15 @@
             <SolidColorBrush x:Key="SkyOnPrimaryContainerBrush" Color="#B9E3FF" />
             <SolidColorBrush x:Key="SkySecondaryContainerBrush" Color="#2A3B4B" />
             <SolidColorBrush x:Key="SkyOnSecondaryContainerBrush" Color="#C9DCEB" />
-            <SolidColorBrush x:Key="SkySurfaceBrush" Color="#111820" />
-            <SolidColorBrush x:Key="SkySurfaceContainerLowestBrush" Color="#1A242F" />
-            <SolidColorBrush x:Key="SkySurfaceContainerLowBrush" Color="#151E28" />
-            <SolidColorBrush x:Key="SkySurfaceContainerBrush" Color="#202D3A" />
-            <SolidColorBrush x:Key="SkySurfaceContainerHighBrush" Color="#2A3948" />
-            <SolidColorBrush x:Key="SkyOnSurfaceBrush" Color="#E4EDF6" />
-            <SolidColorBrush x:Key="SkyOnSurfaceVariantBrush" Color="#A5B6C7" />
+            <SolidColorBrush x:Key="SkySurfaceBrush" Color="#17181A" />
+            <SolidColorBrush x:Key="SkySurfaceContainerLowestBrush" Color="#222326" />
+            <SolidColorBrush x:Key="SkySurfaceContainerLowBrush" Color="#1D1E20" />
+            <SolidColorBrush x:Key="SkySurfaceContainerBrush" Color="#252629" />
+            <SolidColorBrush x:Key="SkySurfaceContainerHighBrush" Color="#2E3033" />
+            <SolidColorBrush x:Key="SkyOnSurfaceBrush" Color="#EFF0F2" />
+            <SolidColorBrush x:Key="SkyOnSurfaceVariantBrush" Color="#B8BBC0" />
             <SolidColorBrush x:Key="SkyOutlineBrush" Color="#7890A6" />
-            <SolidColorBrush x:Key="SkyOutlineVariantBrush" Color="#2C3947" />
+            <SolidColorBrush x:Key="SkyOutlineVariantBrush" Color="#3C3F43" />
             <StaticResource x:Key="SkyControlOutlineBrush" ResourceKey="SkyOutlineVariantBrush" />
             <SolidColorBrush x:Key="SkyPresetSelectedBorderBrush" Color="Transparent" />
             <SolidColorBrush x:Key="SkyErrorBrush" Color="#FFB4AB" />

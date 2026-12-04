@@ -30,7 +30,8 @@ namespace AdbMirrorStudio.App
         Application.Mirroring.IMirrorSessionManager MirrorSessions,
         Application.Settings.IAppSettingsStore Settings,
         Application.Diagnostics.IDiagnosticsService Diagnostics,
-        Application.Updates.IUpdateService Updates);
+        Application.Updates.IUpdateService Updates,
+        Application.Devices.IPerformanceReportStore? PerformanceReports = null);
 
     internal static class AppVersionInfo
     {

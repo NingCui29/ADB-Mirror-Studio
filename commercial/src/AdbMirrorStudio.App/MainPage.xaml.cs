@@ -24,11 +24,19 @@ public sealed partial class MainPage : Page
     private bool _shutdown;
     private bool _synchronizingNavigation;
     private string _selectedSection = "screen";
+    private FrameworkElement _performanceTabs = null!;
+    private StudioDialog? _workspaceDialog;
     public MainViewModel? ViewModel { get; private set; }
 
     public MainPage()
     {
         InitializeComponent();
+        PerformanceArea.Children.Remove(QuickMonitoring);
+        PerformanceWorkspace.SetMonitoringContent(QuickMonitoring);
+        _performanceTabs = PerformanceWorkspace.TakeViewSwitcher();
+        WorkspacePageActions.Children.Add(_performanceTabs);
+        WorkspaceDeviceDetails.ContextFlyout = DeviceMoreButton.Flyout;
+        PerformanceWorkspace.ViewChanged += UpdatePerformanceMonitoring;
         SelectSection("screen");
         _autoRefreshTimer.Tick += AutoRefreshTimer_Tick;
         _performanceTimer.Tick += PerformanceTimer_Tick;
@@ -58,7 +66,7 @@ public sealed partial class MainPage : Page
     private void SelectSection(string section)
     {
         if (PageViews is null || ScreenScrollViewer is null) return;
-        if (section is not ("screen" or "files" or "apps" or "terminal" or "tasks" or "settings"))
+        if (section is not ("screen" or "performance" or "files" or "apps" or "terminal" or "tasks" or "settings"))
             section = "screen";
 
         _selectedSection = section;
@@ -79,16 +87,30 @@ public sealed partial class MainPage : Page
         TasksView.Visibility = section == "tasks" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = section == "settings" ? Visibility.Visible : Visibility.Collapsed;
         ScreenScrollViewer.Visibility = section == "screen" ? Visibility.Visible : Visibility.Collapsed;
+        StandardWorkspaceContent.Visibility = section is "screen" or "performance" ? Visibility.Collapsed : Visibility.Visible;
+        PerformanceArea.Visibility = section == "performance" ? Visibility.Visible : Visibility.Collapsed;
+        DeviceToolbar.Visibility = section == "terminal" && ViewModel?.HasSelectedDevice == true ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceDeviceDetails.Visibility = section == "screen" ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceTransferHistory.Visibility = section == "files" ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceAppsTabs.Visibility = section == "apps" ? Visibility.Visible : Visibility.Collapsed;
+        _performanceTabs.Visibility = section == "performance" ? Visibility.Visible : Visibility.Collapsed;
         FilesScrollViewer.Visibility = section == "files" ? Visibility.Visible : Visibility.Collapsed;
         AppsScrollViewer.Visibility = section == "apps" ? Visibility.Visible : Visibility.Collapsed;
         TerminalScrollViewer.Visibility = section == "terminal" ? Visibility.Visible : Visibility.Collapsed;
-        (WorkspaceTitle.Text, WorkspaceDescription.Text) = section switch
+        WorkspaceTitle.Text = section switch
         {
-            "files" => ("文件管理", "在电脑与当前设备之间发送和获取文件。"),
-            "apps" => ("应用管理", "安装应用，管理当前设备上的应用程序。"),
-            "terminal" => ("终端", "向当前设备发送 Shell 命令，查看和导出输出。"),
-            _ => ("屏幕镜像", "查看画面，直接用键盘和鼠标控制。")
+            "performance" => "性能检测",
+            "files" => "文件管理",
+            "apps" => "应用管理",
+            "terminal" => "终端",
+            _ => "屏幕镜像"
         };
+        UpdateEmbeddedMirror();
+        UpdatePerformanceMonitoring();
+        RefreshTaskRows();
+        RefreshAppRows();
+        if (section == "apps" && ViewModel is { CanUseSelectedDevice: true, InstalledApps.Count: 0 } model)
+            Guard(() => model.RefreshInstalledAppsAsync(includeSystemApps: false));
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -97,6 +119,9 @@ public sealed partial class MainPage : Page
         if (e.Parameter is not AppServices services) return;
         _initializingSettings = true;
         ViewModel = new MainViewModel(services);
+        ViewModel.PropertyChanged += MirrorSelectionChanged;
+        ViewModel.InstalledApps.CollectionChanged += InstalledApps_Changed;
+        ObserveTasks(ViewModel, observe: true);
         DataContext = ViewModel;
         _mirrorToolbars = new MirrorToolbarHost(DispatcherQueue, services.MirrorSessions, RunMirrorToolbarAction);
         try
@@ -104,7 +129,11 @@ public sealed partial class MainPage : Page
             await ViewModel.InitializeAsync();
             if (_shutdown) return;
             ApplyTheme(ViewModel.Theme, updateSelector: true);
-            AutoRefreshToggle.IsOn = ViewModel.AutoRefresh;
+            ReduceGlassTransparencyToggle.IsChecked = ViewModel.ReduceGlassTransparency;
+            ApplyTheme(ViewModel.Theme, updateSelector: false);
+            UpdateEmbeddedMirror();
+            AutoRefreshToggle.IsChecked = ViewModel.AutoRefresh;
+            MirrorAudioToggle.IsChecked = ViewModel.MirrorAudioEnabled;
             PerformanceMonitoringToggle.IsOn = ViewModel.PerformanceMonitoringEnabled;
             if (!ViewModel.FirstRunCompleted) await ShowFirstRunDialogAsync();
             if (!_shutdown)
@@ -119,7 +148,7 @@ public sealed partial class MainPage : Page
             CrashLog.Write(exception);
             var root = XamlRoot;
             if (_shutdown || root is null) return;
-            await new ContentDialog
+            await new StudioDialog
             {
                 XamlRoot = root,
                 Title = "初始化失败",
@@ -133,9 +162,12 @@ public sealed partial class MainPage : Page
         }
     }
 
-    internal void Shutdown()
+    internal async Task ShutdownAsync()
     {
         if (_shutdown) return;
+        SetMirrorFullscreen(false);
+        ReleaseMirrorInput();
+        MirrorVideo.SetMediaPlayer(null);
         _shutdown = true;
         IsEnabled = false;
         _autoRefreshTimer.Stop();
@@ -143,7 +175,18 @@ public sealed partial class MainPage : Page
         _performanceTimer.Stop();
         _performanceTimer.Tick -= PerformanceTimer_Tick;
         _mirrorToolbars?.Dispose();
-        ViewModel?.Dispose();
+        if (ViewModel is { } model)
+        {
+            model.PropertyChanged -= MirrorSelectionChanged;
+            model.InstalledApps.CollectionChanged -= InstalledApps_Changed;
+            ObserveTasks(model, observe: false);
+            try
+            {
+                await Task.WhenAll(_embeddedMirrors.Values.Select(mirror => mirror.StopAsync()));
+                await model.StopPerformanceTestAsync("应用关闭 · 提前结束");
+            }
+            finally { model.Dispose(); }
+        }
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
@@ -151,7 +194,66 @@ public sealed partial class MainPage : Page
         if (ViewModel is not null) await ViewModel.RefreshAsync();
     }
 
-    private async void Connect_Click(object sender, RoutedEventArgs e)
+    private async void DevicePicker_Click(object sender, RoutedEventArgs args)
+    {
+        DeviceSearchBox.Text = string.Empty;
+        FilterDevicePicker();
+        await ShowWorkspaceDialogAsync(DevicePickerContent, "切换设备", dialog =>
+        {
+            dialog.Opened += (_, _) => DeviceSearchBox.Focus(FocusState.Programmatic);
+        });
+    }
+
+    private void StudioFlyout_Opening(object sender, object args)
+    {
+        if (sender is not Flyout flyout || Microsoft.UI.Xaml.Application.Current is not App { MainWindow: { } window }) return;
+        if (window.Appearance != "Glass")
+        {
+            flyout.FlyoutPresenterStyle = null;
+            return;
+        }
+        var style = new Style(typeof(FlyoutPresenter));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, StudioPopupMaterial.Create(window.ReduceGlassTransparency)));
+        style.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(14)));
+        flyout.FlyoutPresenterStyle = style;
+    }
+
+    private void DeviceSearch_Changed(object sender, TextChangedEventArgs args) => FilterDevicePicker();
+
+    private void FilterDevicePicker()
+    {
+        if (DeviceList is null || DeviceSearchEmpty is null || ViewModel is not { } model) return;
+        var queries = DeviceSearchBox.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var matches = model.Devices.Where(device => queries.All(query =>
+            $"{device.DisplayName} {device.Serial} {device.ConnectionLabel} {device.StateLabel}".Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(device => device.IsOnline).ToArray();
+        DeviceList.ItemsSource = matches;
+        DeviceSearchEmpty.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int online = model.Devices.Count(device => device.IsOnline);
+        DeviceSearchSummary.Text = queries.Length == 0 ? $"{model.Devices.Count} 台设备 · {online} 台在线 · {model.Devices.Count - online} 台离线"
+            : $"匹配 {matches.Length} / {model.Devices.Count} 台设备";
+    }
+
+    private void DevicePicker_ItemClick(object sender, ItemClickEventArgs args)
+    {
+        if (ViewModel is null || args.ClickedItem is not DeviceCardViewModel device) return;
+        if (ViewModel.Devices.Any(current => current.Serial == device.Serial)) ViewModel.SelectedDeviceSerial = device.Serial;
+        _workspaceDialog?.Hide();
+    }
+
+    private void ShowFileSend_Click(object sender, RoutedEventArgs args) => ShowFileTransferDirection(true);
+
+    private void ShowFileReceive_Click(object sender, RoutedEventArgs args) => ShowFileTransferDirection(false);
+
+    private void ShowFileTransferDirection(bool send)
+    {
+        FilesSendCard.Visibility = send ? Visibility.Visible : Visibility.Collapsed;
+        FilesReceiveCard.Visibility = send ? Visibility.Collapsed : Visibility.Visible;
+        SendFileTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[send ? "MaterialTonalButtonStyle" : "MaterialTextButtonStyle"];
+        ReceiveFileTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[send ? "MaterialTextButtonStyle" : "MaterialTonalButtonStyle"];
+    }
+
+    private async Task ConnectAsync()
     {
         if (ViewModel is null) return;
         ViewModel.Endpoint = EndpointBox.Text?.Trim() ?? string.Empty;
@@ -163,13 +265,17 @@ public sealed partial class MainPage : Page
         if (ViewModel is not null) await ViewModel.ClearRememberedEndpointsAsync();
     }
 
-    private async void MirrorAction_Click(object sender, RoutedEventArgs e)
+    private void MirrorAction_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is null || ViewModel.IsBusy || GetCommandSerial(sender) is not { } serial) return;
-        if (ViewModel.Sessions.Any(session => session.DeviceSerial == serial))
-            await ViewModel.StopMirrorAsync(serial);
-        else
-            await ViewModel.StartMirrorAsync(serial);
+        if (_selectedSection != "screen") SelectSection("screen");
+        StartEmbeddedMirror();
+    }
+
+    private async void StandaloneMirror_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { SelectedDeviceSerial: { } serial, CanUseSelectedDevice: true } model) return;
+        if (model.Sessions.Any(session => session.DeviceSerial == serial)) await model.StopMirrorAsync(serial);
+        else await model.StartMirrorAsync(serial);
     }
 
     private void PairingCodeBox_PasswordChanged(object sender, RoutedEventArgs e)
@@ -180,9 +286,10 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async void Pair_Click(object sender, RoutedEventArgs e)
+    private async Task PairAsync()
     {
         if (ViewModel is null) return;
+        ViewModel.PairEndpoint = PairEndpointBox.Text?.Trim() ?? string.Empty;
         await ViewModel.PairAsync();
         PairingCodeBox.Password = string.Empty;
     }
@@ -190,7 +297,7 @@ public sealed partial class MainPage : Page
     private async void Disconnect_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel is null || ViewModel.IsBusy || GetCommandSerial(sender) is not { } serial) return;
-        var dialog = new ContentDialog
+        var dialog = new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = "确认断开设备",
@@ -207,7 +314,7 @@ public sealed partial class MainPage : Page
     {
         if (ViewModel is null || ViewModel.IsBusy || GetCommandSerial(sender) is not { } serial) return;
         var target = ViewModel.GetDeviceLabel(serial);
-        var dialog = new ContentDialog
+        var dialog = new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = "确认重启设备",
@@ -230,7 +337,7 @@ public sealed partial class MainPage : Page
             Maximum = 65535,
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
         };
-        var dialog = new ContentDialog
+        var dialog = new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = "启用 ADB TCP/IP",
@@ -245,15 +352,9 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async void StopMirror_Click(object sender, RoutedEventArgs e)
+    private async Task ToggleStandaloneRecordingAsync(MirrorSessionCardViewModel session)
     {
-        if (ViewModel is null || ViewModel.IsBusy || GetCommandSerial(sender) is not { } serial) return;
-        await ViewModel.StopMirrorAsync(serial);
-    }
-
-    private async void ToggleSessionRecording_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is null || ViewModel.IsBusy || sender is not Button { DataContext: MirrorSessionCardViewModel session }) return;
+        if (ViewModel is null || ViewModel.IsBusy) return;
         if (session.IsRecording)
         {
             await ViewModel.ToggleMirrorRecordingAsync(session.DeviceSerial);
@@ -289,7 +390,7 @@ public sealed partial class MainPage : Page
         if (ViewModel is not null) await ViewModel.RunDiagnosticsAsync();
     }
 
-    private async void Navigation_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    private void Navigation_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_synchronizingNavigation || PageViews is null || sender is not ListView list) return;
         if (list.SelectedItem is not ListViewItem { Tag: string section })
@@ -298,10 +399,6 @@ public sealed partial class MainPage : Page
             return;
         }
         SelectSection(section);
-        if (section == "settings" && ViewModel is not null && ViewModel.Diagnostics.Count == 0)
-        {
-            await ViewModel.RunDiagnosticsAsync();
-        }
     }
 
     private void OpenDevices_Click(object sender, RoutedEventArgs e)
@@ -310,8 +407,60 @@ public sealed partial class MainPage : Page
         RefreshDevicesButton?.Focus(FocusState.Programmatic);
     }
 
-    private void OpenAddDevice_Click(object sender, RoutedEventArgs e) =>
-        AddDeviceButton.Flyout?.ShowAt(AddDeviceButton);
+    private async void OpenAddDevice_Click(object sender, RoutedEventArgs e)
+    {
+        WirelessConnectionStatus.Text = string.Empty;
+        await ShowWorkspaceDialogAsync(WirelessDeviceContent, "添加无线设备", dialog =>
+        {
+            dialog.PrimaryButtonText = ConnectionMode.SelectedIndex == 1 ? "配对" : "连接";
+            dialog.PrimaryButtonClick += WirelessConnection_Submit;
+        });
+    }
+
+    private async Task ShowWorkspaceDialogAsync(FrameworkElement content, string title, Action<StudioDialog> configure)
+    {
+        if (_workspaceDialog is not null || XamlRoot is null || _shutdown) return;
+        DialogContentParking.Children.Remove(content);
+        content.DataContext = ViewModel;
+        var dialog = new StudioDialog { XamlRoot = XamlRoot, Title = title, Content = content, CloseButtonText = "关闭" };
+        _workspaceDialog = dialog;
+        try
+        {
+            configure(dialog);
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            dialog.Content = null;
+            DialogContentParking.Children.Add(content);
+            _workspaceDialog = null;
+        }
+    }
+
+    private void ConnectionMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (DirectConnectionFields is null || PairConnectionFields is null) return;
+        bool pair = ConnectionMode.SelectedIndex == 1;
+        DirectConnectionFields.Visibility = pair ? Visibility.Collapsed : Visibility.Visible;
+        PairConnectionFields.Visibility = pair ? Visibility.Visible : Visibility.Collapsed;
+        WirelessConnectionStatus.Text = string.Empty;
+        if (_workspaceDialog is { } dialog) dialog.PrimaryButtonText = pair ? "配对" : "连接";
+    }
+
+    private async void WirelessConnection_Submit(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        var deferral = args.GetDeferral();
+        try
+        {
+            bool pair = ConnectionMode.SelectedIndex == 1;
+            if (pair) await PairAsync();
+            else await ConnectAsync();
+            if (ViewModel is null) return;
+            args.Cancel = pair || ViewModel.StatusSeverity != InfoBarSeverity.Success;
+            WirelessConnectionStatus.Text = ViewModel.StatusText;
+        }
+        finally { deferral.Complete(); }
+    }
 
     private void OpenTasks_Click(object sender, RoutedEventArgs e)
     {
@@ -338,9 +487,6 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async void ChooseApk_Click(object sender, RoutedEventArgs e) =>
-        await ChooseFileAsync([".apk"]);
-
     private async void ChooseFile_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel is null || Microsoft.UI.Xaml.Application.Current is not App { MainWindow: not null } app) return;
@@ -352,22 +498,22 @@ public sealed partial class MainPage : Page
         ViewModel.SetTransferFiles(files.Select(file => file.Path));
     }
 
-    private async Task ChooseFileAsync(IReadOnlyList<string> filters)
+    private async void ChooseAndInstallApk_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is null || Microsoft.UI.Xaml.Application.Current is not App { MainWindow: not null } app) return;
+        if (ViewModel is not { CanUseSelectedDevice: true, SelectedDeviceSerial: { } serial } model
+            || Microsoft.UI.Xaml.Application.Current is not App { MainWindow: not null } app) return;
         var picker = new FileOpenPicker
         {
             SuggestedStartLocation = PickerLocationId.Downloads
         };
-        foreach (var filter in filters) picker.FileTypeFilter.Add(filter);
+        picker.FileTypeFilter.Add(".apk");
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(app.MainWindow));
         var file = await picker.PickSingleFileAsync();
-        if (file is not null && !_shutdown) ViewModel.ApkFilePath = file.Path;
-    }
-
-    private async void InstallApk_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is not null) await ViewModel.InstallApkAsync(ViewModel.SelectedDeviceSerial);
+        if (file is null || _shutdown || model.SelectedDeviceSerial != serial) return;
+        model.ApkFilePath = file.Path;
+        await model.InstallApkAsync(serial);
+        if (!_shutdown && model.SelectedDeviceSerial == serial && model.StatusSeverity == InfoBarSeverity.Success)
+            await model.RefreshInstalledAppsAsync(includeSystemApps: false);
     }
 
     private async void PushFile_Click(object sender, RoutedEventArgs e)
@@ -394,7 +540,7 @@ public sealed partial class MainPage : Page
             TextWrapping = TextWrapping.Wrap,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas")
         };
-        await new ContentDialog
+        await new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = "设备详情",
@@ -411,13 +557,14 @@ public sealed partial class MainPage : Page
 
     private async void AppAction_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is null || sender is not FrameworkElement { Tag: string action }) return;
+        if (ViewModel is not { CanUseSelectedDevice: true } || sender is not FrameworkElement { Tag: string action } control) return;
         var serial = ViewModel.SelectedDeviceSerial;
-        var packageName = ViewModel.SelectedAppPackage;
+        var packageName = control.DataContext is InstalledAppViewModel row ? row.PackageName : GetCommandSerial(control);
+        if (string.IsNullOrWhiteSpace(packageName)) return;
         if (action == "uninstall")
         {
             var target = ViewModel.GetDeviceLabel(serial);
-            var dialog = new ContentDialog
+            var dialog = new StudioDialog
             {
                 XamlRoot = XamlRoot,
                 Title = "确认卸载应用",
@@ -442,7 +589,7 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        var dialog = new ContentDialog
+        var dialog = new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = "确认按包名卸载",
@@ -469,7 +616,7 @@ public sealed partial class MainPage : Page
         }
         if (!ViewModel.TryValidateDeviceShellCommand(command)) return;
 
-        var dialog = new ContentDialog
+        var dialog = new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = "确认执行 ADB Shell",
@@ -487,8 +634,43 @@ public sealed partial class MainPage : Page
     private void CancelShellCommand_Click(object sender, RoutedEventArgs e) =>
         ViewModel?.CancelDeviceShellCommand();
 
+    private void ShellTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } model || sender is not Button { Tag: string command }) return;
+        model.ShellCommand = command;
+        ShellCommandBox.Focus(FocusState.Programmatic);
+    }
+
     private void ClearShellOutput_Click(object sender, RoutedEventArgs e) =>
         ViewModel?.ClearShellOutput();
+
+    private void ShellCommandBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (VirtualKey.Up or VirtualKey.Down)
+            || IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu)) return;
+
+        if (ViewModel?.BrowseShellCommandHistory(e.Key == VirtualKey.Up) != true) return;
+        ShellCommandBox.Select(ShellCommandBox.Text.Length, 0);
+        e.Handled = true;
+
+        static bool IsKeyDown(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+    }
+
+    private void ShellHistory_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (ViewModel is not { } model || e.ClickedItem is not string command) return;
+        model.ShellCommand = command;
+        ShellHistoryButton.Flyout?.Hide();
+        ShellCommandBox.Focus(FocusState.Programmatic);
+        ShellCommandBox.Select(ShellCommandBox.Text.Length, 0);
+    }
+
+    private async void ClearShellHistory_Click(object sender, RoutedEventArgs e)
+    {
+        ShellHistoryButton.Flyout?.Hide();
+        if (ViewModel is not null) await ViewModel.ClearShellCommandHistoryAsync();
+    }
 
     private void CopyStatus_Click(object sender, RoutedEventArgs e)
     {
@@ -619,18 +801,6 @@ public sealed partial class MainPage : Page
         await model.RunScreenDropAsync(targetSerial, paths);
     }
 
-    private async void RunPendingScreenDrop_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is { } model && sender is Button { DataContext: ScreenDropBatchViewModel batch })
-            await model.RunPendingScreenDropAsync(batch, model.SelectedDeviceSerial);
-    }
-
-    private void CancelScreenDrop_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: ScreenDropBatchViewModel batch })
-            ViewModel?.CancelScreenDrop(batch);
-    }
-
     private async void MirrorProfileSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSettings || ViewModel is null || sender is not Selector selector) return;
@@ -639,7 +809,8 @@ public sealed partial class MainPage : Page
             selector.SelectedValue = ViewModel.SelectedMirrorProfileId;
             return;
         }
-        await ViewModel.SetMirrorProfileAsync(profileId);
+        if (ViewModel.SavedMirrorProfileId != profileId)
+            await ViewModel.SetMirrorProfileAsync(profileId);
     }
 
     private async void ChooseRecordingPath_Click(object sender, RoutedEventArgs e)
@@ -668,10 +839,10 @@ public sealed partial class MainPage : Page
         if (ViewModel is not null) ViewModel.RecordingPath = string.Empty;
     }
 
-    private void OpenRecordingDirectory_Click(object sender, RoutedEventArgs e)
+    private void OpenRecordingDirectory(string path)
     {
-        if (sender is not Button { CommandParameter: string path } || string.IsNullOrWhiteSpace(path)) return;
-        var directory = Path.GetDirectoryName(path);
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var directory = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory))
         {
             Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
@@ -680,8 +851,14 @@ public sealed partial class MainPage : Page
 
     private async void AutoRefreshToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_initializingSettings || ViewModel is null || sender is not ToggleSwitch toggle) return;
-        await ViewModel.SetAutoRefreshAsync(toggle.IsOn);
+        if (_initializingSettings || ViewModel is null || sender is not CheckBox toggle) return;
+        await ViewModel.SetAutoRefreshAsync(toggle.IsChecked == true);
+    }
+
+    private async void MirrorAudioToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializingSettings || ViewModel is not { } model) return;
+        await model.SetMirrorAudioEnabledAsync(MirrorAudioToggle.IsChecked == true);
     }
 
     private void AutoRefreshTimer_Tick(object? sender, object e)
@@ -706,10 +883,13 @@ public sealed partial class MainPage : Page
 
     private void UpdatePerformanceMonitoring()
     {
+        if (PerformanceMetricsPanel is null || QuickMonitoring is null) return;
+        bool showLive = !PerformanceWorkspace.IsShowingReport;
+        QuickMonitoring.Visibility = showLive ? Visibility.Visible : Visibility.Collapsed;
         var enabled = !_shutdown && ViewModel is { PerformanceMonitoringEnabled: true };
         PerformanceMetricsPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         PerformanceDisabledHint.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
-        if (enabled)
+        if (enabled && _selectedSection == "performance" && showLive && QuickMonitoring.IsExpanded && !_initializingSettings)
         {
             _performanceTimer.Start();
             Guard(() => ViewModel!.RefreshPerformanceAsync());
@@ -719,6 +899,9 @@ public sealed partial class MainPage : Page
             _performanceTimer.Stop();
         }
     }
+
+    private void QuickMonitoring_Changed(Expander sender, object args) =>
+        DispatcherQueue.TryEnqueue(UpdatePerformanceMonitoring);
 
     private async Task ShowFirstRunDialogAsync()
     {
@@ -734,10 +917,10 @@ public sealed partial class MainPage : Page
             Text = "• 本应用通过 ADB 控制你主动授权的 Android 设备。\n• 首次连接必须在手机上确认 USB 调试授权。\n• 文件传输、APK 安装、重启和关闭屏幕只会在你点击相应操作后执行。\n• 设置和崩溃日志仅保存在本机，不会自动上传。",
             TextWrapping = TextWrapping.Wrap
         });
-        var dialog = new ContentDialog
+        var dialog = new StudioDialog
         {
             XamlRoot = XamlRoot,
-            Title = "欢迎使用 ADB Mirror Studio",
+            Title = "欢迎使用 Mirror Studio",
             Content = content,
             PrimaryButtonText = "同意并开始",
             DefaultButton = ContentDialogButton.Primary
@@ -763,7 +946,7 @@ public sealed partial class MainPage : Page
         if (ViewModel is null || !ViewModel.CanDownloadAndInstallUpdate) return;
         var update = ViewModel.AvailableUpdate;
         if (update is null) return;
-        var result = await new ContentDialog
+        var result = await new StudioDialog
         {
             XamlRoot = XamlRoot,
             Title = $"安装 {update.LatestVersion}",
@@ -795,7 +978,7 @@ public sealed partial class MainPage : Page
         {
             if (_shutdown) return;
             CrashLog.Write(exception);
-            await new ContentDialog
+            await new StudioDialog
             {
                 XamlRoot = XamlRoot,
                 Title = "无法启动安装程序",
@@ -808,24 +991,27 @@ public sealed partial class MainPage : Page
     private void CancelUpdateDownload_Click(object sender, RoutedEventArgs e) =>
         ViewModel?.CancelUpdateDownload();
 
-    private async void ThemeSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ThemeOption_Checked(object sender, RoutedEventArgs e)
     {
-        if (_initializingSettings || ViewModel is null) return;
-        var theme = ThemeSelector.SelectedIndex switch
-        {
-            1 => "Light",
-            2 => "Dark",
-            _ => "System"
-        };
+        if (_initializingSettings || ViewModel is null || sender is not RadioButton { Tag: string theme }) return;
         ApplyTheme(theme, updateSelector: false);
         await ViewModel.SetThemeAsync(theme);
     }
 
+    private async void ReduceGlassTransparency_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializingSettings || ViewModel is null) return;
+        ApplyTheme(ViewModel.Theme, updateSelector: false);
+        await ViewModel.SetReduceGlassTransparencyAsync(ReduceGlassTransparencyToggle.IsChecked == true);
+    }
+
     private void ApplyTheme(string theme, bool updateSelector)
     {
+        bool glass = theme == "Glass";
+        bool reduceTransparency = ReduceGlassTransparencyToggle.IsChecked == true;
         if (Microsoft.UI.Xaml.Application.Current is App { MainWindow: not null } app)
         {
-            app.MainWindow.ApplyTheme(theme);
+            app.MainWindow.ApplyTheme(theme, reduceTransparency);
         }
         else
         {
@@ -833,18 +1019,48 @@ public sealed partial class MainPage : Page
             {
                 "Light" => ElementTheme.Light,
                 "Dark" => ElementTheme.Dark,
-                _ => ElementTheme.Default
+                _ => ElementTheme.Light
             };
         }
 
         if (updateSelector)
         {
-            ThemeSelector.SelectedIndex = theme switch
+            var option = theme switch
             {
-                "Light" => 1,
-                "Dark" => 2,
-                _ => 0
+                "Glass" => GlassThemeOption,
+                "Dark" => DarkThemeOption,
+                _ => WarmThemeOption
             };
+            option.IsChecked = true;
+        }
+        GlassTransparencySetting.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        if (glass)
+        {
+            var sheet = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+                Microsoft.UI.ColorHelper.FromArgb(reduceTransparency ? (byte)255 : (byte)128, 250, 251, 253));
+            SettingsSheet.Background = sheet;
+            FileTransferSheet.Background = sheet;
+            TaskSheet.Background = sheet;
+            AppsListSheet.Background = sheet;
+            TerminalSheet.Background = sheet;
+            AppsQaSheet.SetGlassSurface(sheet);
+            GlassThemeOption.Background = WarmThemeOption.Background = DarkThemeOption.Background = sheet;
+            MirrorViewerHeader.Background = sheet;
+            MirrorViewerToolbar.Background = sheet;
+        }
+        else
+        {
+            SettingsSheet.ClearValue(Border.BackgroundProperty);
+            FileTransferSheet.ClearValue(Border.BackgroundProperty);
+            TaskSheet.ClearValue(Border.BackgroundProperty);
+            AppsListSheet.ClearValue(Border.BackgroundProperty);
+            TerminalSheet.ClearValue(Border.BackgroundProperty);
+            AppsQaSheet.SetGlassSurface(null);
+            GlassThemeOption.ClearValue(RadioButton.BackgroundProperty);
+            WarmThemeOption.ClearValue(RadioButton.BackgroundProperty);
+            DarkThemeOption.ClearValue(RadioButton.BackgroundProperty);
+            MirrorViewerHeader.ClearValue(Grid.BackgroundProperty);
+            MirrorViewerToolbar.ClearValue(Grid.BackgroundProperty);
         }
     }
 
@@ -861,7 +1077,12 @@ public sealed partial class MainPage : Page
     {
         var ctrlDown = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (ctrlDown && e.Key == VirtualKey.K)
+        if (_mirrorFullscreen && e.Key == VirtualKey.Escape)
+        {
+            SetMirrorFullscreen(false);
+            e.Handled = true;
+        }
+        else if (ctrlDown && e.Key == VirtualKey.K)
         {
             ToggleCommandPalette();
             e.Handled = true;
@@ -958,7 +1179,7 @@ public sealed partial class MainPage : Page
     private readonly List<CommandPaletteItem> _allCommands =
     [
         new() { Id = "screenshot", Title = "捕获屏幕截图", Subtitle = "截取当前设备屏幕并保存为图片文件", Glyph = "\uE722", Shortcut = "工具栏" },
-        new() { Id = "mirror", Title = "启动 / 停止屏幕镜像", Subtitle = "在独立窗口中控制当前设备画面", Glyph = "\uE7F4" },
+        new() { Id = "mirror", Title = "启动 / 停止屏幕镜像", Subtitle = "在 Studio 中控制当前设备画面", Glyph = "\uE7F4" },
         new() { Id = "back", Title = "发送返回按键 (Back)", Subtitle = "模拟 Android 物理返回键 (KeyCode 4)", Glyph = "\uE72B", Shortcut = "伴随栏" },
         new() { Id = "home", Title = "发送主屏按键 (Home)", Subtitle = "返回 Android 设备主屏幕 (KeyCode 3)", Glyph = "\uE80F", Shortcut = "伴随栏" },
         new() { Id = "recents", Title = "发送多任务按键 (Recents)", Subtitle = "打开最近运行应用列表 (KeyCode 187)", Glyph = "\uE7C4", Shortcut = "伴随栏" },
@@ -971,6 +1192,7 @@ public sealed partial class MainPage : Page
         new() { Id = "settings", Title = "打开设置与诊断", Subtitle = "系统健康检查、更新与外观配置", Glyph = "\uE713" },
         new() { Id = "terminal", Title = "打开终端命令行", Subtitle = "向当前设备发送交互式 Shell 指令", Glyph = "\uE756" },
         new() { Id = "files", Title = "打开文件管理", Subtitle = "在电脑与设备间互传文件", Glyph = "\uE8B7" },
+        new() { Id = "performance", Title = "打开性能检测", Subtitle = "采集设备指标并生成报告", Glyph = "\uE9D9" },
         new() { Id = "apps", Title = "打开应用管理", Subtitle = "安装 APK 或管理已安装应用", Glyph = "\uE74C" }
     ];
 
@@ -1000,10 +1222,11 @@ public sealed partial class MainPage : Page
                 SaveScreenshot_Click(this, new RoutedEventArgs());
                 break;
             case "mirror":
-                if (ViewModel is not null && !string.IsNullOrEmpty(ViewModel.SelectedDeviceSerial))
-                {
-                    MirrorAction_Click(MirrorActionButton, new RoutedEventArgs());
-                }
+                if (ViewModel?.SelectedDeviceSerial is not { } serial) break;
+                SelectSection("screen");
+                if (_embeddedMirrors.TryGetValue(serial, out var mirror) && !mirror.Ended)
+                    await mirror.StopAsync();
+                else StartEmbeddedMirror();
                 break;
             case "back":
                 if (ViewModel is not null) await ViewModel.SendDeviceKeyAsync(4);
@@ -1044,6 +1267,10 @@ public sealed partial class MainPage : Page
             case "files":
                 SelectSection("files");
                 FilesNavigationItem.Focus(FocusState.Programmatic);
+                break;
+            case "performance":
+                SelectSection("performance");
+                PerformanceNavigationItem.Focus(FocusState.Programmatic);
                 break;
             case "apps":
                 SelectSection("apps");

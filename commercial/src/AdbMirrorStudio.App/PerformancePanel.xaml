@@ -1,0 +1,148 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:AdbMirrorStudio.App"
+             x:Class="AdbMirrorStudio.App.PerformancePanel">
+  <UserControl.Resources>
+    <Style x:Key="PerformanceSurface" TargetType="Border" BasedOn="{StaticResource MaterialCardStyle}">
+      <Setter Property="Padding" Value="16" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+  </UserControl.Resources>
+  <Grid x:Name="PerformanceLayout" RowDefinitions="Auto,*">
+    <StackPanel x:Name="ViewSwitcher" Orientation="Horizontal" Spacing="8" AutomationProperties.Name="性能检测视图">
+      <Button x:Name="LiveTab" Content="实时检测" Style="{StaticResource MaterialTonalButtonStyle}" Click="ShowLive_Click" />
+      <Button x:Name="ReportTab" Content="检测报告" Style="{StaticResource MaterialTextButtonStyle}" Click="ShowReport_Click" />
+    </StackPanel>
+
+    <ScrollViewer x:Name="LiveView" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Padding="0,0,0,16">
+      <StackPanel Spacing="10">
+        <Border Style="{StaticResource PerformanceSurface}">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="{Binding SelectedDeviceLabel}" Style="{StaticResource MaterialSectionTitleStyle}" />
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <TextBlock x:Name="LiveStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource MaterialCaptionStyle}" />
+                <TextBlock x:Name="LiveElapsed" Grid.Column="1" AutomationProperties.LiveSetting="Off" Style="{StaticResource MaterialCaptionStyle}" />
+              </Grid>
+            </StackPanel>
+            <Grid x:Name="TestControls" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+              <TextBox x:Name="ScenarioBox" Header="复测场景" PlaceholderText="如：列表连续滚动" MaxLength="160" />
+              <ComboBox x:Name="DurationBox" Grid.Column="1" Header="检测时长" SelectedIndex="1" MinWidth="108">
+                <ComboBoxItem Content="30 秒" Tag="30" />
+                <ComboBoxItem Content="1 分钟" Tag="60" />
+                <ComboBoxItem Content="2 分钟" Tag="120" />
+                <ComboBoxItem Content="5 分钟" Tag="300" />
+              </ComboBox>
+              <Button x:Name="StartStopButton" Grid.Column="2" Content="开始检测" VerticalAlignment="Bottom"
+                      Style="{StaticResource MaterialFilledButtonStyle}" Click="StartStop_Click" />
+            </Grid>
+            <ProgressBar x:Name="CaptureProgress" Visibility="Collapsed" AutomationProperties.Name="检测进度" />
+          </StackPanel>
+        </Border>
+        <Grid x:Name="MetricCards" ColumnSpacing="8" RowSpacing="8" />
+        <Border Style="{StaticResource PerformanceSurface}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock x:Name="LiveTrendTitle" Style="{StaticResource MaterialSectionTitleStyle}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="FullRangeButton" Content="全程" Click="LiveRange_Click" Style="{StaticResource MaterialTonalButtonStyle}" />
+                <Button x:Name="RecentRangeButton" Content="近 30 秒" Click="LiveRange_Click" Style="{StaticResource MaterialTextButtonStyle}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock x:Name="LiveFrameContext" Style="{StaticResource MaterialCaptionStyle}" />
+            <local:PerformanceChart x:Name="LiveTrend" Height="150" />
+            <Slider x:Name="LiveSampleSlider" Header="查看采样点" Minimum="0" Maximum="0" StepFrequency="1"
+                    Visibility="Collapsed" ValueChanged="LiveSample_Changed" />
+            <TextBlock x:Name="LiveSampleDetail" Style="{StaticResource MaterialCaptionStyle}" />
+            <TextBlock x:Name="LiveCoverage" Style="{StaticResource MaterialCaptionStyle}" />
+          </StackPanel>
+        </Border>
+        <ContentPresenter x:Name="MonitoringContent" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <ScrollViewer x:Name="ReportView" Visibility="Collapsed" Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                  HorizontalContentAlignment="Stretch" Padding="0,0,0,16">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding PerformanceHistoryNotice}" Style="{StaticResource MaterialCaptionStyle}" AutomationProperties.LiveSetting="Polite" />
+        <Border x:Name="EmptyReport" Style="{StaticResource PerformanceSurface}">
+          <TextBlock Text="当前没有可查看的报告。完成一次检测后，可在这里查看和导出。" Style="{StaticResource MaterialBodyStyle}" />
+        </Border>
+        <StackPanel x:Name="ReportContent" Visibility="Collapsed" Spacing="10">
+          <Border Style="{StaticResource PerformanceSurface}">
+            <StackPanel Spacing="9">
+              <Grid x:Name="ReportActions" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+                <ComboBox x:Name="ReportHistory" Header="检测记录" HorizontalAlignment="Stretch" MaxDropDownHeight="320"
+                          DisplayMemberPath="Label" SelectionChanged="ReportHistory_SelectionChanged" />
+                <Button x:Name="ExportButton" Grid.Column="1" Content="导出报告" VerticalAlignment="Bottom"
+                        Style="{StaticResource MaterialFilledButtonStyle}" Click="ExportReport_Click" />
+              </Grid>
+              <TextBlock x:Name="ReportSummaryLine" Style="{StaticResource MaterialSectionTitleStyle}" />
+              <TextBlock x:Name="ReportTiming" Style="{StaticResource MaterialCaptionStyle}" />
+              <Grid x:Name="ReportContext" ColumnSpacing="16" RowSpacing="10" AutomationProperties.Name="复测信息" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource PerformanceSurface}">
+            <StackPanel Spacing="4">
+              <TextBlock Text="检测总结" Style="{StaticResource MaterialSectionTitleStyle}" />
+              <TextBlock x:Name="ReportSummary" Style="{StaticResource MaterialBodyStyle}" />
+              <TextBlock x:Name="ReportTemperatures" Style="{StaticResource MaterialCaptionStyle}" />
+            </StackPanel>
+          </Border>
+          <StackPanel Spacing="10">
+            <Border Style="{StaticResource PerformanceSurface}" VerticalAlignment="Top">
+              <StackPanel Spacing="6">
+                <TextBlock Text="全程趋势" Style="{StaticResource MaterialSectionTitleStyle}" />
+                <ComboBox x:Name="ComparedMetric" AutomationProperties.Name="对照指标" SelectionChanged="ComparedMetric_SelectionChanged" SelectedIndex="0">
+                  <ComboBoxItem Content="对照 CPU" />
+                  <ComboBoxItem Content="对照 GPU" />
+                  <ComboBoxItem Content="对照 DDR" />
+                  <ComboBoxItem Content="对照内存" />
+                </ComboBox>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="前台应用 UI 帧率" Style="{StaticResource MaterialBodyStyle}" />
+                  <Button x:Name="LowestFpsButton" Style="{StaticResource MaterialTextButtonStyle}" Click="InspectSample_Click" />
+                  <local:PerformanceChart x:Name="ReportFpsChart" Height="110" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock x:Name="ComparedMetricTitle" Style="{StaticResource MaterialBodyStyle}" />
+                  <Button x:Name="PeakResourceButton" Style="{StaticResource MaterialTextButtonStyle}" Click="InspectSample_Click" />
+                  <local:PerformanceChart x:Name="ReportResourceChart" Height="122" />
+                </StackPanel>
+                <Slider x:Name="SampleSlider" Header="查看采样点" Minimum="0" StepFrequency="1" ValueChanged="SampleSlider_ValueChanged" />
+                <Border Background="{ThemeResource SkySurfaceContainerLowBrush}" CornerRadius="6" Padding="8">
+                  <TextBlock x:Name="SampleInspection" Style="{StaticResource MaterialCaptionStyle}" AutomationProperties.LiveSetting="Polite" />
+                </Border>
+              </StackPanel>
+            </Border>
+            <Expander Header="采样来源与缺失原因" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel Spacing="10">
+              <Border Style="{StaticResource PerformanceSurface}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="FPS 来源" Style="{StaticResource MaterialSectionTitleStyle}" />
+                  <TextBlock Text="前台窗口 UI 渲染帧，按相邻采样新增帧数与实际间隔计算。" Style="{StaticResource MaterialBodyStyle}" />
+                  <TextBlock x:Name="FpsSourceText" Style="{StaticResource MaterialCaptionStyle}" />
+                  <TextBlock x:Name="FpsCoverage" Style="{StaticResource MaterialCaptionStyle}" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource PerformanceSurface}">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="缺失原因" Style="{StaticResource MaterialSectionTitleStyle}" />
+                  <TextBlock x:Name="MissingCoverage" Style="{StaticResource MaterialCaptionStyle}" />
+                  <StackPanel x:Name="MissingReasons" Spacing="7" />
+                </StackPanel>
+              </Border>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+          <Border Style="{StaticResource PerformanceSurface}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="全程统计" Style="{StaticResource MaterialSectionTitleStyle}" />
+              <StackPanel x:Name="ReportStatistics" Spacing="6" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

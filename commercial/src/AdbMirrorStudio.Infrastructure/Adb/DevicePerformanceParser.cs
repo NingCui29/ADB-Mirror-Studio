@@ -8,17 +8,7 @@ public static class DevicePerformanceParser
     public static DevicePerformanceCounters Parse(string output)
     {
         var lines = output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var cpuLine = lines.FirstOrDefault(line => line.StartsWith("cpu ", StringComparison.Ordinal));
-        if (cpuLine is null) throw new FormatException("设备未返回 /proc/stat 的整机 CPU 计数器。");
-
-        var fields = cpuLine.Split(' ', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length < 9) throw new FormatException("设备 CPU 计数器字段不完整。");
-        var ticks = new long[8];
-        for (var index = 0; index < ticks.Length; index++)
-        {
-            if (!long.TryParse(fields[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out ticks[index]))
-                throw new FormatException("设备 CPU 计数器包含无效值。");
-        }
+        var cpu = ParseCpu(lines.FirstOrDefault(line => line.StartsWith("cpu ", StringComparison.Ordinal)));
 
         var gpuPath = lines.FirstOrDefault(line => line.StartsWith("GPU_PATH=", StringComparison.Ordinal))?[9..];
         var gpuValue = lines.FirstOrDefault(line => line.StartsWith("GPU_VALUE=", StringComparison.Ordinal))?[10..];
@@ -53,8 +43,8 @@ public static class DevicePerformanceParser
         }
 
         return new DevicePerformanceCounters(
-            ticks.Sum(),
-            checked(ticks[3] + ticks[4]),
+            cpu?.Total ?? 0,
+            cpu?.Idle ?? 0,
             gpuPercent,
             gpuPercent is null ? null : gpuPath,
             cpuTemperature?.Celsius,
@@ -66,7 +56,25 @@ public static class DevicePerformanceParser
             ddrPercent,
             ddrPercent is null ? null : ddrFrequency,
             ddrPercent is null ? null : ddrPath,
-            ddrPercent is null && ddrAccessRestricted);
+            ddrPercent is null && ddrAccessRestricted,
+            cpu is not null,
+            gpuPercent is null && lines.Contains("GPU_STATUS=RESTRICTED", StringComparer.Ordinal));
+    }
+
+    private static (long Total, long Idle)? ParseCpu(string? line)
+    {
+        if (line is null) return null;
+        var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 9) return null;
+        Span<long> ticks = stackalloc long[8];
+        long total = 0;
+        for (var index = 0; index < ticks.Length; index++)
+        {
+            if (!long.TryParse(fields[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out ticks[index])
+                || ticks[index] > long.MaxValue - total) return null;
+            total += ticks[index];
+        }
+        return total > 0 ? (total, ticks[3] + ticks[4]) : null;
     }
 
     private static double? ParseKgslBusyPercent(string? value)

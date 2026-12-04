@@ -25,16 +25,15 @@ public sealed class MainPageMarkupTests
         var footer = ElementNamed("FooterNavigation");
         Assert.Equal(Ui + "ListView", navigation.Name);
         Assert.Equal(Ui + "ListView", footer.Name);
-        Assert.Equal(["screen", "files", "apps", "terminal"], navigation
+        Assert.Equal(["screen", "performance", "files", "apps", "terminal"], navigation
             .Elements(Ui + "ListViewItem").Select(item => (string?)item.Attribute("Tag")));
-        Assert.Equal(["屏幕镜像", "文件管理", "应用管理", "终端"], navigation
+        Assert.Equal(["屏幕镜像", "性能检测", "文件管理", "应用管理", "终端"], navigation
             .Elements(Ui + "ListViewItem").Select(item => (string?)item.Attribute("AutomationProperties.Name")));
         Assert.Equal(["tasks", "settings"], footer
             .Elements(Ui + "ListViewItem").Select(item => (string?)item.Attribute("Tag")));
         foreach (var selector in new[] { navigation, footer })
         {
-            Assert.Equal("Single", (string?)selector.Attribute("SelectionMode"));
-            Assert.Equal("Navigation_SelectionChanged", (string?)selector.Attribute("SelectionChanged"));
+                Assert.Equal("Navigation_SelectionChanged", (string?)selector.Attribute("SelectionChanged"));
             Assert.Contains(selector.Ancestors(), ancestor => (string?)ancestor.Attribute(Xaml + "Name") == "DeviceRail");
         }
         Assert.Equal("0", (string?)navigation.Attribute("SelectedIndex"));
@@ -44,15 +43,17 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void DeviceWorkspaceStartsOnScreenAndContainsFourDeviceScopedAreas()
+
+    public void DeviceWorkspaceStartsOnScreenAndKeepsPerformanceReportsAccessibleWithoutADevice()
     {
-        Assert.Equal(["ScreenScrollViewer", "FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer"],
-            ElementNamed("WorkspacePanels").Elements(Ui + "ScrollViewer")
-                .Select(panel => (string?)panel.Attribute(Xaml + "Name")));
-        Assert.Equal(["Visible", "Collapsed", "Collapsed", "Collapsed"],
-            ElementNamed("WorkspacePanels").Elements(Ui + "ScrollViewer")
-                .Select(panel => (string?)panel.Attribute("Visibility")));
-        Assert.DoesNotContain(Markup.Descendants(), element => (string?)element.Attribute(Xaml + "Name") == "OverviewScrollViewer");
+        Assert.Equal(["FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer"],
+            ElementNamed("WorkspacePanels").Elements(Ui + "ScrollViewer").Select(panel => (string?)panel.Attribute(Xaml + "Name")));
+        var screen = ElementNamed("ScreenScrollViewer");
+        var performance = ElementNamed("PerformanceArea");
+        Assert.Null(screen.Attribute("Visibility"));
+        Assert.Equal("Collapsed", (string?)performance.Attribute("Visibility"));
+        Assert.Equal((string?)screen.Parent?.Attribute(Xaml + "Name"), (string?)performance.Parent?.Attribute(Xaml + "Name"));
+        Assert.Equal("WorkspaceView", (string?)performance.Parent?.Attribute(Xaml + "Name"));
     }
 
     [Fact]
@@ -71,21 +72,23 @@ public sealed class MainPageMarkupTests
         Assert.Contains("PushFile_Click", fileHandlers);
         Assert.Contains("ChooseDownloadDirectory_Click", fileHandlers);
         Assert.Contains("PullRemoteFile_Click", fileHandlers);
-        Assert.DoesNotContain("ChooseApk_Click", fileHandlers);
-        Assert.Contains("ChooseApk_Click", appHandlers);
-        Assert.Contains("InstallApk_Click", appHandlers);
+        Assert.DoesNotContain("ChooseAndInstallApk_Click", fileHandlers);
+        Assert.Contains("ChooseAndInstallApk_Click", appHandlers);
         Assert.Contains("AppAction_Click", appHandlers);
     }
 
     [Fact]
-    public void DeviceRailProvidesSingleSharedTargetSelection()
+
+    public void DeviceRailProvidesSingleSearchableTargetSelection()
     {
         var selector = ElementNamed("DeviceList");
-
-        Assert.Contains(selector.Ancestors(), ancestor => (string?)ancestor.Attribute(Xaml + "Name") == "DeviceRail");
-        Assert.Equal("Serial", (string?)selector.Attribute("SelectedValuePath"));
-        Assert.Equal("{Binding SelectedDeviceSerial, Mode=TwoWay}", (string?)selector.Attribute("SelectedValue"));
-        Assert.Single(Markup.Descendants(Ui + "ListView"), element => (string?)element.Attribute("ItemsSource") == "{Binding Devices}");
+        Assert.Contains(ElementNamed("DevicePickerButton").Ancestors(), ancestor => (string?)ancestor.Attribute(Xaml + "Name") == "DeviceRail");
+        Assert.Contains(selector.Ancestors(), ancestor => (string?)ancestor.Attribute(Xaml + "Name") == "DevicePickerContent");
+        Assert.Equal("DevicePicker_ItemClick", (string?)selector.Attribute("ItemClick"));
+        Assert.Equal("True", (string?)selector.Attribute("IsItemClickEnabled"));
+        Assert.NotNull(selector.Attribute("MaxHeight"));
+        Assert.Equal("DeviceSearch_Changed", (string?)ElementNamed("DeviceSearchBox").Attribute("TextChanged"));
+        Assert.Contains("ViewModel.SelectedDeviceSerial = device.Serial", MethodCode("DevicePicker_ItemClick"), StringComparison.Ordinal);
         Assert.DoesNotContain(Markup.Descendants(), element =>
             (string?)element.Attribute(Xaml + "Name") is "TransferDeviceSelector" or "ToolsDeviceSelector");
     }
@@ -99,11 +102,15 @@ public sealed class MainPageMarkupTests
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.Contains("外观", labels);
-        Assert.Contains("设备刷新", labels);
-        Assert.Contains("系统健康", labels);
-        Assert.Contains("更新", labels);
+        Assert.Contains("设备与镜像", labels);
+        Assert.Contains("系统维护", labels);
+        Assert.Contains("版本与更新", labels);
         Assert.Contains("本地数据与关于", labels);
         Assert.Empty(ElementNamed("SettingsView").Descendants(Ui + "TabViewItem"));
+        Assert.Equal(["Glass", "Light", "Dark"], ElementNamed("ThemeSelector").Elements(Ui + "RadioButton").Select(theme => (string?)theme.Attribute("Tag")));
+        Assert.Equal("True", (string?)ElementNamed("WarmThemeOption").Attribute("IsChecked"));
+        Assert.Contains(ElementNamed("SettingsView").Descendants(Ui + "TextBlock"),
+            item => (string?)item.Attribute("Text") == "{Binding AppVersion}");
     }
 
     [Fact]
@@ -174,7 +181,8 @@ public sealed class MainPageMarkupTests
             .Single(button => (string?)button.Attribute("Click") == "SaveScreenshot_Click");
         Assert.Equal("{Binding CanUseSelectedDevice}", (string?)screenshot.Attribute("IsEnabled"));
 
-        var menuItems = ElementNamed("DeviceMoreButton").Descendants(Ui + "MenuFlyoutItem").ToArray();
+        var menuItems = ElementNamed("DeviceMoreButton").Descendants(Ui + "MenuFlyoutItem")
+            .Where(item => item.Attribute("CommandParameter") is not null).ToArray();
         Assert.Equal(["DeviceDetails_Click", "EnableTcpIp_Click", "Reboot_Click", "Disconnect_Click"],
             menuItems.Select(item => (string?)item.Attribute("Click")));
         foreach (var item in menuItems)
@@ -251,7 +259,7 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void HorizontalNavigationAndPresetRowsCanScrollOnNarrowWindows()
+    public void HorizontalNavigationCanScrollOnNarrowWindows()
     {
         foreach (var navigation in new[] { "Navigation", "FooterNavigation" })
         {
@@ -259,38 +267,22 @@ public sealed class MainPageMarkupTests
             AssertStateSetter("CompactWorkspace", $"{navigation}.(ScrollViewer.VerticalScrollMode)", "Disabled");
         }
 
-        var profiles = ElementNamed("MirrorProfileSelector");
-        Assert.Equal("Enabled", (string?)profiles.Attribute("ScrollViewer.HorizontalScrollMode"));
-        Assert.Equal("Disabled", (string?)profiles.Attribute("ScrollViewer.VerticalScrollMode"));
     }
 
     [Fact]
-    public void WideWorkspacesExpandFileAndAppCardsAndPerformanceMetrics()
+    public void WorkspacesProvideSeparateAppViewsAndResponsivePerformanceMetrics()
     {
         var adaptiveWidths = Markup.Descendants(Ui + "AdaptiveTrigger")
             .Select(trigger => (string?)trigger.Attribute("MinWindowWidth"))
             .Where(width => width is not null)
             .ToHashSet(StringComparer.Ordinal);
-        var responsiveCardNames = new[] { "FilesCards", "AppsCards" };
 
-        Assert.Contains("1440", adaptiveWidths);
         Assert.Contains("1180", adaptiveWidths);
         Assert.Contains("620", adaptiveWidths);
-        foreach (var cardName in responsiveCardNames)
-        {
-            var cards = ElementNamed(cardName);
-            Assert.Equal("Stretch", (string?)cards.Attribute("HorizontalAlignment"));
-            Assert.Equal("0", (string?)cards.Attribute("ColumnSpacing"));
-            AssertStateSetter("ExpandedWorkspaceContent", $"{cardName}.ColumnSpacing", "14");
-        }
-
-        foreach (var cardName in new[] { "FilesReceiveCard", "AppsManageCard" })
-        {
-            Assert.Contains(Markup.Descendants(Ui + "Setter"), setter =>
-                (string?)setter.Attribute("Target") == $"{cardName}.(Grid.Column)"
-                && (string?)setter.Attribute("Value") == "1");
-        }
-        Assert.Equal(Ui + "StackPanel", ElementNamed("ScreenCards").Name);
+        Assert.Equal("ShowAppList_Click", (string?)ElementNamed("AppsListTab").Attribute("Click"));
+        Assert.Equal("ShowAppQa_Click", (string?)ElementNamed("AppsQaTab").Attribute("Click"));
+        Assert.Equal("AppSearch_Changed", (string?)ElementNamed("AppSearchBox").Attribute("TextChanged"));
+        Assert.Equal((string?)ElementNamed("FilesSendCard").Attribute("Grid.Row"), (string?)ElementNamed("FilesReceiveCard").Attribute("Grid.Row"));
         Assert.Contains(Markup.Descendants(Ui + "Setter"), setter =>
             (string?)setter.Attribute("Target") == "MemoryMetricCard.(Grid.Column)"
             && (string?)setter.Attribute("Value") == "2");
@@ -317,10 +309,11 @@ public sealed class MainPageMarkupTests
     [Fact]
     public void DeviceWorkspacePanelsStretchWithinAvailableWidth()
     {
-        foreach (var name in new[] { "DeviceHeader", "WorkspacePanels" })
+        foreach (var name in new[] { "DeviceHeader", "StandardWorkspaceContent", "PerformanceArea", "ScreenScrollViewer" })
         {
             Assert.Equal("WorkspaceView", (string?)ElementNamed(name).Parent?.Attribute(Xaml + "Name"));
         }
+        Assert.Equal("StandardWorkspaceContent", (string?)ElementNamed("WorkspacePanels").Parent?.Attribute(Xaml + "Name"));
         foreach (var panel in ElementNamed("WorkspacePanels").Elements(Ui + "ScrollViewer"))
         {
             Assert.Equal("Stretch", (string?)panel.Attribute("HorizontalContentAlignment"));
@@ -355,10 +348,10 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void ScreenOwnsTheOnlyPerformancePanelWithNumericMetersAndContext()
+    public void PerformanceWorkspaceOwnsNumericMetersAndContext()
     {
-        var screen = WorkspaceArea("屏幕");
-        var bindings = screen.Descendants()
+        var performance = ElementNamed("PerformanceCard");
+        var bindings = performance.Descendants()
             .Select(element => (string?)element.Attribute("Text"))
             .Where(text => text is not null)
             .ToHashSet(StringComparer.Ordinal);
@@ -375,8 +368,9 @@ public sealed class MainPageMarkupTests
         Assert.Contains("{Binding DdrUsageText}", bindings);
         Assert.Contains("{Binding DdrAverageText}", bindings);
         Assert.Contains("{Binding DdrFrequencyText}", bindings);
-        var performance = ElementNamed("PerformanceCard");
-        Assert.Contains(performance.Ancestors(), element => (string?)element.Attribute(Xaml + "Name") == "ScreenScrollViewer");
+        Assert.Contains(performance.Ancestors(), element => (string?)element.Attribute(Xaml + "Name") == "PerformanceArea");
+        Assert.DoesNotContain(WorkspaceArea("屏幕").Descendants(), element => (string?)element.Attribute(Xaml + "Name") == "PerformanceCard");
+        Assert.Contains("QuickMonitoring.IsExpanded", MethodCode("UpdatePerformanceMonitoring"), StringComparison.Ordinal);
         Assert.Equal("Collapsed", (string?)ElementNamed("PerformanceMetricsPanel").Attribute("Visibility"));
         Assert.Single(Markup.Descendants(Ui + "ToggleSwitch"), element =>
             (string?)element.Attribute("Toggled") == "PerformanceMonitoringToggle_Toggled");
@@ -385,36 +379,28 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void SingleMirrorActionUsesItsCapturedDeviceForStartOrStop()
-    {
-        var action = ElementNamed("MirrorActionButton");
-        Assert.Equal("{Binding SelectedMirrorActionText}", (string?)action.Attribute("Content"));
-        Assert.Equal("MirrorAction_Click", (string?)action.Attribute("Click"));
-        Assert.Equal("{Binding SelectedDeviceSerial}", (string?)action.Attribute("CommandParameter"));
-        Assert.Equal("{Binding CanUseSelectedDevice}", (string?)action.Attribute("IsEnabled"));
-        Assert.Single(WorkspaceArea("屏幕").Descendants(Ui + "Button"), button =>
-            (string?)button.Attribute("Click") == "MirrorAction_Click");
-        Assert.DoesNotContain(WorkspaceArea("屏幕").Descendants(Ui + "Button"), button =>
-            (string?)button.Attribute("Click") == "StopMirror_Click");
 
-        var method = MethodCode("MirrorAction_Click");
-        Assert.Contains("GetCommandSerial(sender) is not { } serial", method, StringComparison.Ordinal);
-        Assert.Contains("session.DeviceSerial == serial", method, StringComparison.Ordinal);
-        Assert.Contains("ViewModel.StopMirrorAsync(serial)", method, StringComparison.Ordinal);
-        Assert.Contains("ViewModel.StartMirrorAsync(serial)", method, StringComparison.Ordinal);
-        Assert.DoesNotContain("ViewModel.SelectedDeviceSerial", method, StringComparison.Ordinal);
-        Assert.DoesNotContain("SelectedDeviceIsMirroring", method, StringComparison.Ordinal);
+    public void ViewerOwnsStartStopAndRecordingControls()
+    {
+        var viewer = ElementNamed("MirrorLaunchCard");
+        Assert.Contains(viewer.Descendants(Ui + "MediaPlayerElement"), element => (string?)element.Attribute(Xaml + "Name") == "MirrorVideo");
+        Assert.Equal("MirrorAction_Click", (string?)ElementNamed("MirrorActionButton").Attribute("Click"));
+        Assert.Equal("EmbeddedMirrorStop_Click", (string?)ElementNamed("StopEmbeddedMirror").Attribute("Click"));
+        Assert.Equal("EmbeddedMirrorRecord_Click", (string?)ElementNamed("MirrorRecordButton").Attribute("Click"));
+        Assert.Equal("MirrorFullscreen_Click", (string?)ElementNamed("MirrorFullscreenButton").Attribute("Click"));
+        Assert.All(new[] { "MirrorActionButton", "StopEmbeddedMirror", "MirrorRecordButton", "MirrorFullscreenButton" },
+            name => Assert.Contains(ElementNamed(name).Ancestors(), element => (string?)element.Attribute(Xaml + "Name") == "MirrorLaunchCard"));
+        Assert.Contains("StartEmbeddedMirror();", MethodCode("MirrorAction_Click"), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ProfileRailPersistsTheSelectedProfileAndRestoresDeselection()
+    public void SettingsPersistTheSelectedProfileAndRestoreDeselection()
     {
         var selector = ElementNamed("MirrorProfileSelector");
-        Assert.Equal(Ui + "ListView", selector.Name);
+        Assert.Equal(Ui + "ComboBox", selector.Name);
         Assert.Equal("{Binding MirrorProfiles}", (string?)selector.Attribute("ItemsSource"));
         Assert.Equal("Id", (string?)selector.Attribute("SelectedValuePath"));
         Assert.Equal("{Binding SelectedMirrorProfileId, Mode=TwoWay}", (string?)selector.Attribute("SelectedValue"));
-        Assert.Equal("Single", (string?)selector.Attribute("SelectionMode"));
         Assert.Equal("MirrorProfileSelector_SelectionChanged", (string?)selector.Attribute("SelectionChanged"));
 
         var handler = MethodCode("MirrorProfileSelector_SelectionChanged");
@@ -451,23 +437,14 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void AddDeviceFlyoutContainsAddressConnectionAndWirelessPairing()
+    public void AddDeviceDialogContainsAddressConnectionAndWirelessPairing()
     {
         var addDeviceButton = ElementNamed("AddDeviceButton");
-        var flyout = addDeviceButton.Descendants(Ui + "Flyout").Single();
-        var labels = flyout.Descendants(Ui + "TextBlock")
-            .Select(element => (string?)element.Attribute("Text"))
-            .Where(value => value is not null)
-            .ToHashSet(StringComparer.Ordinal);
-
-        Assert.Contains("地址连接", labels);
-        Assert.Contains("无线配对", labels);
+        Assert.Equal("OpenAddDevice_Click", (string?)addDeviceButton.Attribute("Click"));
+        Assert.Equal(["通过地址连接", "使用配对码"], ElementNamed("ConnectionMode").Elements(Xaml + "String").Select(entry => entry.Value));
         Assert.NotNull(ElementNamed("EndpointBox"));
         Assert.NotNull(ElementNamed("PairingCodeBox"));
-        Assert.Contains(
-            flyout.Descendants(Ui + "Button"),
-            button => (string?)button.Attribute("Content") == "配对"
-                      && (string?)button.Attribute("Click") == "Pair_Click");
+        Assert.Contains("ShowWorkspaceDialogAsync(WirelessDeviceContent", MethodCode("OpenAddDevice_Click"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -519,17 +496,15 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void ScreenArea_KeepsQuickLogcatAndMovesDeviceKeysOutOfTheLaunchCard()
-    {
-        var screenArea = WorkspaceArea("屏幕");
-        Assert.DoesNotContain(screenArea.Descendants(Ui + "Button"),
-            button => (string?)button.Attribute("Click") == "DeviceKey_Click");
 
-        var quickLogcat = ElementNamed("QuickLogcatExpander");
-        Assert.NotNull(quickLogcat);
-        Assert.Contains(quickLogcat.Descendants(Ui + "Button"), b => (string?)b.Attribute("Click") == "ExportLogcat_Click");
-        Assert.Contains(quickLogcat.Descendants(Ui + "Button"), b => (string?)b.Attribute("Click") == "OpenTerminal_Click");
-        Assert.DoesNotContain(Markup.Descendants(), element => (string?)element.Attribute(Xaml + "Name") == "DeviceControlsExpander");
+    public void DeviceMenuOwnsLogcatWhileTheViewerOwnsNavigationKeys()
+    {
+        var viewer = ElementNamed("MirrorLaunchCard");
+        Assert.Contains(viewer.Descendants(Ui + "Button"), button => (string?)button.Attribute("Click") == "MirrorBack_Click");
+        Assert.Contains(viewer.Descendants(Ui + "Button"), button => (string?)button.Attribute("Click") == "MirrorHome_Click");
+        var menu = ElementNamed("DeviceMoreButton");
+        Assert.Contains(menu.Descendants(Ui + "MenuFlyoutItem"), item => (string?)item.Attribute("Click") == "ExportLogcat_Click");
+        Assert.Contains(menu.Descendants(Ui + "MenuFlyoutItem"), item => (string?)item.Attribute("Click") == "OpenTerminal_Click");
     }
 
     [Fact]

@@ -27,7 +27,7 @@ public sealed class DevicePerformanceWindow(TimeSpan window)
     public DevicePerformanceReading Add(DevicePerformanceCounters counters, DateTimeOffset sampledAt)
     {
         double? cpu = null;
-        if (_previous is not null)
+        if (counters.CpuAvailable && _previous is not null)
         {
             var totalDelta = counters.CpuTotalTicks - _previous.CpuTotalTicks;
             var idleDelta = counters.CpuIdleTicks - _previous.CpuIdleTicks;
@@ -36,7 +36,7 @@ public sealed class DevicePerformanceWindow(TimeSpan window)
                 cpu = Math.Clamp(100d * (totalDelta - idleDelta) / totalDelta, 0d, 100d);
             }
         }
-        _previous = counters;
+        _previous = counters.CpuAvailable ? counters : null;
 
         double? memory = null;
         if (counters.MemoryTotalKilobytes is { } total && total > 0

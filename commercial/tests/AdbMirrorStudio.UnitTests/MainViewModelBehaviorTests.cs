@@ -1,6 +1,7 @@
 using AdbMirrorStudio.App;
 using AdbMirrorStudio.App.ViewModels;
 using AdbMirrorStudio.Application.Adb;
+using AdbMirrorStudio.Application.Devices;
 using AdbMirrorStudio.Application.Diagnostics;
 using AdbMirrorStudio.Application.Mirroring;
 using AdbMirrorStudio.Application.Settings;
@@ -263,6 +264,30 @@ public sealed partial class MainViewModelBehaviorTests
             Assert.False(model.IsTransferRunning);
         }
         finally { File.Delete(first); File.Delete(second); }
+    }
+
+    [Fact]
+    public async Task Download_CancelsAndReleasesTheFileTransferSlot()
+    {
+        using var model = Create(new FakeAdb
+        {
+            Pull = async token =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return "done";
+            }
+        });
+        var download = model.PullRemoteFileAsync("device");
+        Assert.True(model.IsDeviceFileDownloadRunning);
+        Assert.True(model.IsTransferRunning);
+
+        model.CancelTransfer();
+        await download.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(model.IsDeviceFileDownloadRunning);
+        Assert.False(model.IsTransferRunning);
+        Assert.False(model.IsBusy);
+        Assert.Contains("下载已取消", model.StatusText);
     }
 
     [Fact]
@@ -638,13 +663,15 @@ public sealed partial class MainViewModelBehaviorTests
     private static DeviceInfo Device(string serial) => new(serial, "model", "product", DeviceState.Online, ConnectionKind.Usb, DateTimeOffset.UtcNow);
 
     private static MainViewModel Create(FakeAdb adb, FakeMirror? mirror = null, FakeUpdates? updates = null,
-        FakeSettings? settings = null, TimeProvider? timeProvider = null, SynchronizationContext? uiContext = null)
+        IAppSettingsStore? settings = null, TimeProvider? timeProvider = null, SynchronizationContext? uiContext = null,
+        IPerformanceReportStore? performanceReports = null)
     {
         var previous = SynchronizationContext.Current;
         try
         {
             SynchronizationContext.SetSynchronizationContext(uiContext ?? new ImmediateContext());
-            return new MainViewModel(new AppServices(adb, mirror ?? new FakeMirror(), settings ?? new FakeSettings(), new FakeDiagnostics(), updates ?? new FakeUpdates()), timeProvider);
+            return new MainViewModel(new AppServices(adb, mirror ?? new FakeMirror(), settings ?? new FakeSettings(), new FakeDiagnostics(),
+                updates ?? new FakeUpdates(), performanceReports), timeProvider);
         }
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
@@ -729,6 +756,7 @@ public sealed partial class MainViewModelBehaviorTests
         public Func<string, CancellationToken, Task<string>>? Install { get; init; }
         public List<(string Serial, string Action, string Path)> FileOperations { get; } = [];
         public Func<CancellationToken, Task<string>>? Push { get; set; }
+        public Func<CancellationToken, Task<string>>? Pull { get; init; }
         public List<(string, string)> Uninstalls { get; } = [];
         public List<(string, string)> ShellCommands { get; } = [];
         public List<string> Pushes { get; } = [];
@@ -775,7 +803,7 @@ public sealed partial class MainViewModelBehaviorTests
             return Screenshot?.Invoke(localPath) ?? Task.FromResult(localPath);
         }
         public Task<string> GetLogcatSnapshotAsync(string serial, int maxLines = 500, CancellationToken cancellationToken = default) => Logcat?.Invoke(serial, maxLines) ?? throw new NotSupportedException();
-        public Task<string> PullFileAsync(string serial, string remotePath, string localDirectory, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> PullFileAsync(string serial, string remotePath, string localDirectory, CancellationToken cancellationToken = default) => Pull?.Invoke(cancellationToken) ?? throw new NotSupportedException();
         public Task<IReadOnlyList<InstalledApp>> GetInstalledAppsAsync(string serial, bool includeSystemApps = false, CancellationToken cancellationToken = default) => GetApps?.Invoke(cancellationToken) ?? Task.FromResult<IReadOnlyList<InstalledApp>>([new("loaded.app")]);
         public Task UninstallAppAsync(string serial, string packageName, CancellationToken cancellationToken = default)
         { Uninstalls.Add((serial, packageName)); return Task.CompletedTask; }

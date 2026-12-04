@@ -1,4 +1,5 @@
 using AdbMirrorStudio.Application.Adb;
+using AdbMirrorStudio.Application.Devices;
 using AdbMirrorStudio.Application.Diagnostics;
 using AdbMirrorStudio.Application.Mirroring;
 using AdbMirrorStudio.Application.Settings;
@@ -83,12 +84,11 @@ public partial class App : Microsoft.UI.Xaml.Application
                 AppVersionInfo.DisplayVersion,
                 "NingCui29",
                 "ADB-Mirror-Studio");
-            IAppSettingsStore settings = new JsonAppSettingsStore(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "AdbMirrorStudio",
-                "settings.json"));
+            var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AdbMirrorStudio");
+            IAppSettingsStore settings = new JsonAppSettingsStore(Path.Combine(appData, "settings.json"));
+            IPerformanceReportStore reports = new JsonPerformanceReportStore(Path.Combine(appData, "PerformanceReports"));
 
-            _window = new MainWindow(new AppServices(adb, _mirrorSessions, settings, diagnostics, updates));
+            _window = new MainWindow(new AppServices(adb, _mirrorSessions, settings, diagnostics, updates, reports));
             _window.AppWindow.Closing += OnAppWindowClosing;
             _window.Activate();
             if (Interlocked.Exchange(ref _activationRequested, 0) != 0) ActivateExistingWindow();
@@ -142,7 +142,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         try
         {
-            _window?.PrepareForShutdown();
+            if (_window is not null) await _window.PrepareForShutdownAsync();
             if (_mirrorSessions is not null) await _mirrorSessions.DisposeAsync();
         }
         catch (Exception exception)
@@ -213,7 +213,8 @@ public sealed record AppServices(
     IMirrorSessionManager MirrorSessions,
     IAppSettingsStore Settings,
     IDiagnosticsService Diagnostics,
-    IUpdateService Updates);
+    IUpdateService Updates,
+    IPerformanceReportStore? PerformanceReports = null);
 
 internal static class CrashLog
 {

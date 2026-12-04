@@ -20,6 +20,8 @@ namespace AdbMirrorStudio.App.ViewModels;
 
 public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 {
+    private const int MaximumShellHistoryEntries = 50;
+
     private readonly IAdbService _adb;
     private readonly IMirrorSessionManager _mirrorSessions;
     private readonly DeviceRefreshCoordinator _refreshCoordinator;
@@ -33,6 +35,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ConcurrentDictionary<string, string> _sessionFailures = new(StringComparer.Ordinal);
     private CancellationTokenSource? _refreshCancellation;
     private CancellationTokenSource? _transferCancellation;
+    private bool _isDeviceFileDownloadRunning;
     private CancellationTokenSource? _updateDownloadCancellation;
     private CancellationTokenSource? _shellCommandCancellation;
     private CancellationTokenSource? _performanceCancellation;
@@ -89,6 +92,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private string? _selectedAppPackage;
     private string _packageNameInput = string.Empty;
     private string _shellCommand = string.Empty;
+    private int _shellHistoryIndex = -1;
+    private long _shellHistoryRevision;
+    private string _shellHistoryDraft = string.Empty;
     private string _shellOutput = "尚未执行设备命令。";
     private bool _isShellCommandRunning;
     private AppSettings _settings = AppSettings.Default;
@@ -100,6 +106,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _settingsStore = services.Settings;
         _diagnosticsService = services.Diagnostics;
         _updates = services.Updates;
+        _performanceReports = services.PerformanceReports;
         _lifetimeToken = _lifetimeCancellation.Token;
         _refreshCoordinator = new DeviceRefreshCoordinator(_adb);
         _uiContext = SynchronizationContext.Current
@@ -141,6 +148,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
     public bool IsIdle => !IsBusy;
     public bool IsTransferRunning => Volatile.Read(ref _transferRunning) != 0;
+    public bool IsDeviceFileDownloadRunning
+    {
+        get => _isDeviceFileDownloadRunning;
+        private set => SetField(ref _isDeviceFileDownloadRunning, value);
+    }
 
     public string StatusText
     {
@@ -257,6 +269,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsRecordingEnabled => !string.IsNullOrWhiteSpace(RecordingPath);
 
     public string OnlineSummary => $"{Devices.Count(device => device.State == DeviceState.Online)} 台在线";
+    public string DeviceCountLabel => $"设备 · {Devices.Count} 台";
     public bool HasNoDevices => Devices.Count == 0;
     public bool HasNoSessions => Sessions.Count == 0;
     public bool HasNoTransferTasks => TransferQueue.Count == 0;
@@ -301,11 +314,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         }
     }
+    private int _embeddedMirrorCount;
+
+    internal void SetEmbeddedMirrorCount(int count)
+    {
+        if (SetField(ref _embeddedMirrorCount, count)) NotifyTasksState();
+    }
+
     public int ActiveTaskCount
     {
         get
         {
-            var count = Sessions.Count;
+            var count = Sessions.Count + _embeddedMirrorCount;
             if (IsTransferRunning) count++;
             if (IsUpdateDownloading) count++;
             if (IsShellCommandRunning) count++;
@@ -329,8 +349,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public string RemoteFilePath
     {
         get => _remoteFilePath;
-        set => SetField(ref _remoteFilePath, value);
+        set
+        {
+            if (SetField(ref _remoteFilePath, value)) OnPropertyChanged(nameof(RemoteFileName));
+        }
     }
+    public string RemoteFileName => RemoteFilePath.Trim().TrimEnd('/').Split('/').LastOrDefault() is { Length: > 0 } name
+        ? name : "尚未填写路径";
+    public DeviceDownloadTask? LatestDownload { get; private set; }
     public string LocalDownloadDirectory
     {
         get => _localDownloadDirectory;
@@ -343,6 +369,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (_applyingDeviceSnapshot) return;
             if (!SetField(ref _selectedDeviceSerial, value)) return;
+            _ = StopPerformanceTestAsync(value is null ? "目标设备已离线或取消选择" : "切换目标设备");
+            PerformanceTestSamples.Clear();
+            OnPropertyChanged(nameof(PerformanceTestSamples));
             CancelUiTest();
             UiTestNodes = [];
             _allowAutomaticDeviceSelection = false;
@@ -351,6 +380,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             InstalledApps.Clear();
             SelectedAppPackage = null;
             OnPropertyChanged(nameof(SelectedDeviceLabel));
+            OnPropertyChanged(nameof(SelectedDeviceShortLabel));
             OnPropertyChanged(nameof(SelectedDeviceContext));
             OnPropertyChanged(nameof(HasSelectedDevice));
             OnPropertyChanged(nameof(CanUseSelectedDevice));
@@ -361,6 +391,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
     public string SelectedDeviceLabel => GetDeviceLabel(SelectedDeviceSerial);
+    public string SelectedDeviceShortLabel =>
+        Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial) is { Model.Length: > 0 } device ? device.Model : SelectedDeviceLabel;
     public string SelectedDeviceContext => Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial) is { } selectedDevice
         ? $"{selectedDevice.ConnectionLabel} · {selectedDevice.StateLabel}"
         : "连接并选择设备，开始使用工作区";
@@ -384,7 +416,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task RefreshPerformanceAsync()
     {
-        if (_disposed || !PerformanceMonitoringEnabled || SelectedDeviceSerial is not { } serial
+        if (_disposed || !PerformanceMonitoringEnabled || IsPerformanceTestRunning || SelectedDeviceSerial is not { } serial
             || _performanceCancellation is not null) return;
         if (Devices.FirstOrDefault(device => device.Serial == serial)?.State != DeviceState.Online) return;
         var generation = _performanceGeneration;
@@ -395,27 +427,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             var counters = await _adb.GetPerformanceCountersAsync(serial, cancellation.Token);
             if (_disposed || !PerformanceMonitoringEnabled || cancellation.IsCancellationRequested || generation != _performanceGeneration
                 || !string.Equals(serial, SelectedDeviceSerial, StringComparison.Ordinal)) return;
-            var reading = _performanceWindow.Add(counters, DateTimeOffset.UtcNow);
-            UpdatePerformancePercentages(reading);
-            CpuUsageText = FormatPerformancePercent(reading.CpuUsagePercent, "计算中");
-            CpuAverageText = FormatPerformancePercent(reading.CpuAveragePercent, "计算中");
-            CpuTemperatureText = FormatTemperature(counters.CpuTemperatureCelsius, "不可用");
-            GpuUsageText = FormatPerformancePercent(reading.GpuUsagePercent, "不可用");
-            GpuAverageText = FormatPerformancePercent(reading.GpuAveragePercent, "不可用");
-            GpuTemperatureText = FormatTemperature(counters.GpuTemperatureCelsius, "不可用");
-            MemoryUsageText = FormatPerformancePercent(reading.MemoryUsagePercent, "不可用");
-            MemoryAverageText = FormatPerformancePercent(reading.MemoryAveragePercent, "不可用");
-            MemoryDetailText = FormatMemoryUsage(counters.MemoryTotalKilobytes, counters.MemoryAvailableKilobytes);
-            var ddrFallback = counters.DdrAccessRestricted ? "系统未开放" : "不可用";
-            DdrUsageText = FormatPerformancePercent(reading.DdrUsagePercent, ddrFallback);
-            DdrAverageText = FormatPerformancePercent(reading.DdrAveragePercent, ddrFallback);
-            DdrFrequencyText = FormatFrequency(counters.DdrFrequencyHertz, ddrFallback);
-            var unavailable = new List<string>();
-            if (reading.GpuUsagePercent is null) unavailable.Add("GPU");
-            if (reading.DdrUsagePercent is null) unavailable.Add(counters.DdrAccessRestricted ? "DDR（系统未开放）" : "DDR");
-            PerformanceHint = unavailable.Count == 0
-                ? "整机 CPU / GPU / 内存 / DDR · 最近 30 秒有效采样均值 · 约每 2 秒更新"
-                : $"整机性能 · 最近 30 秒有效采样均值；此设备未提供可读的 {string.Join("、", unavailable)} 占用节点";
+            PublishPerformanceCounters(counters);
         }
         catch (OperationCanceledException) { }
         catch (Exception)
@@ -423,21 +435,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_disposed && PerformanceMonitoringEnabled && !cancellation.IsCancellationRequested
                 && generation == _performanceGeneration)
             {
-                _performanceWindow = new DevicePerformanceWindow(TimeSpan.FromSeconds(30));
-                UpdatePerformancePercentages(null);
-                CpuUsageText = "暂不可用";
-                CpuAverageText = "—";
-                CpuTemperatureText = "暂不可用";
-                GpuUsageText = "暂不可用";
-                GpuAverageText = "—";
-                GpuTemperatureText = "暂不可用";
-                MemoryUsageText = "暂不可用";
-                MemoryAverageText = "—";
-                MemoryDetailText = "—";
-                DdrUsageText = "暂不可用";
-                DdrAverageText = "—";
-                DdrFrequencyText = "—";
-                PerformanceHint = "设备性能采样失败，下一次刷新将重试";
+                PublishFailedPerformanceSample();
             }
         }
         finally
@@ -445,6 +443,52 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (ReferenceEquals(_performanceCancellation, cancellation)) _performanceCancellation = null;
             cancellation.Dispose();
         }
+    }
+
+    private void PublishPerformanceCounters(DevicePerformanceCounters counters)
+    {
+        var reading = _performanceWindow.Add(counters, _timeProvider.GetUtcNow());
+        UpdatePerformancePercentages(reading);
+        var cpuFallback = counters.CpuAvailable ? "计算中" : "不可用";
+        CpuUsageText = FormatPerformancePercent(reading.CpuUsagePercent, cpuFallback);
+        CpuAverageText = FormatPerformancePercent(reading.CpuAveragePercent, cpuFallback);
+        CpuTemperatureText = FormatTemperature(counters.CpuTemperatureCelsius, "不可用");
+        var gpuFallback = counters.GpuAccessRestricted ? "系统未开放" : "不可用";
+        GpuUsageText = FormatPerformancePercent(reading.GpuUsagePercent, gpuFallback);
+        GpuAverageText = FormatPerformancePercent(reading.GpuAveragePercent, gpuFallback);
+        GpuTemperatureText = FormatTemperature(counters.GpuTemperatureCelsius, "不可用");
+        MemoryUsageText = FormatPerformancePercent(reading.MemoryUsagePercent, "不可用");
+        MemoryAverageText = FormatPerformancePercent(reading.MemoryAveragePercent, "不可用");
+        MemoryDetailText = FormatMemoryUsage(counters.MemoryTotalKilobytes, counters.MemoryAvailableKilobytes);
+        var ddrFallback = counters.DdrAccessRestricted ? "系统未开放" : "不可用";
+        DdrUsageText = FormatPerformancePercent(reading.DdrUsagePercent, ddrFallback);
+        DdrAverageText = FormatPerformancePercent(reading.DdrAveragePercent, ddrFallback);
+        DdrFrequencyText = FormatFrequency(counters.DdrFrequencyHertz, ddrFallback);
+        var unavailable = new List<string>();
+        if (reading.GpuUsagePercent is null) unavailable.Add(counters.GpuAccessRestricted ? "GPU（系统未开放）" : "GPU");
+        if (reading.DdrUsagePercent is null) unavailable.Add(counters.DdrAccessRestricted ? "DDR（系统未开放）" : "DDR");
+        PerformanceHint = unavailable.Count == 0
+            ? "整机 CPU / GPU / 内存 / DDR · 最近 30 秒有效采样均值 · 约每 2 秒更新"
+            : $"整机性能 · 最近 30 秒有效采样均值；此设备未提供可读的 {string.Join("、", unavailable)} 占用节点";
+    }
+
+    private void PublishFailedPerformanceSample()
+    {
+        _performanceWindow = new DevicePerformanceWindow(TimeSpan.FromSeconds(30));
+        UpdatePerformancePercentages(null);
+        CpuUsageText = "暂不可用";
+        CpuAverageText = "—";
+        CpuTemperatureText = "暂不可用";
+        GpuUsageText = "暂不可用";
+        GpuAverageText = "—";
+        GpuTemperatureText = "暂不可用";
+        MemoryUsageText = "暂不可用";
+        MemoryAverageText = "—";
+        MemoryDetailText = "—";
+        DdrUsageText = "暂不可用";
+        DdrAverageText = "—";
+        DdrFrequencyText = "—";
+        PerformanceHint = "设备性能采样失败，下一次刷新将重试";
     }
 
     private void ResetPerformance()
@@ -578,6 +622,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void NotifySelectedMirrorState()
     {
+        OnPropertyChanged(nameof(CanStartPerformanceTest));
         OnPropertyChanged(nameof(SelectedDeviceIsMirroring));
         OnPropertyChanged(nameof(SelectedMirrorActionText));
         OnPropertyChanged(nameof(SelectedMirrorStatusText));
@@ -603,8 +648,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public string ShellCommand
     {
         get => _shellCommand;
-        set => SetField(ref _shellCommand, value);
+        set
+        {
+            if (value == _shellCommand) return;
+            _shellHistoryIndex = -1;
+            SetField(ref _shellCommand, value);
+        }
     }
+    public IReadOnlyList<string> ShellCommandHistory => _settings.ShellCommandHistory;
+    public bool HasShellCommandHistory => ShellCommandHistory.Count > 0;
+
     public string ShellOutput
     {
         get => _shellOutput;
@@ -677,16 +730,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var loadedSettings = await _settingsStore.LoadAsync(_lifetimeToken);
         var loadWarning = _settingsStore.LastLoadWarning;
         if (_disposed) return;
-        var upgradedSettings = loadedSettings.UpgradeConnectionHistory();
-        var normalizedHistory = NormalizeConnectionEndpoints(upgradedSettings.RememberedEndpoints);
-        _settings = upgradedSettings with
-        {
-            LastEndpoint = normalizedHistory.FirstOrDefault() ?? string.Empty,
-            HasConnectedBefore = normalizedHistory.Length > 0,
-            RememberedEndpoints = normalizedHistory
-        };
+        _settings = NormalizeRememberedSettings(loadedSettings);
         var loadedHistory = loadedSettings.RememberedEndpoints ?? [];
         ReplaceRememberedEndpoints(_settings.RememberedEndpoints);
+        SetShellCommandHistory(NormalizeShellCommandHistory(_settings.ShellCommandHistory));
         Endpoint = string.Empty;
         SelectedMirrorProfileId = MirrorProfile.Presets.Any(profile => profile.Id == _settings.MirrorProfileId)
             ? _settings.MirrorProfileId
@@ -701,7 +748,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             || !string.Equals(loadedSettings.LastEndpoint, _settings.LastEndpoint, StringComparison.OrdinalIgnoreCase)
             || !loadedHistory.SequenceEqual(_settings.RememberedEndpoints, StringComparer.OrdinalIgnoreCase))
         {
-            await SaveSettingsSafelyAsync();
+            await UpdateSettingsSafelyAsync(NormalizeRememberedSettings);
         }
         await DiscoverAsync();
         if (_disposed) return;
@@ -712,14 +759,40 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public async Task SetThemeAsync(string theme)
     {
         if (_disposed) return;
-        if (theme is not ("System" or "Light" or "Dark"))
+        if (theme is not ("Glass" or "Light" or "Dark"))
         {
             throw new ArgumentOutOfRangeException(nameof(theme));
         }
 
         _settings = _settings with { Theme = theme };
         OnPropertyChanged(nameof(Theme));
-        await SaveSettingsSafelyAsync();
+        await UpdateSettingsSafelyAsync(settings => settings with { Theme = theme });
+    }
+
+    public bool ReduceGlassTransparency => _settings.ReduceGlassTransparency;
+    internal string SavedMirrorProfileId => _settings.MirrorProfileId;
+    public bool MirrorAudioEnabled => _settings.MirrorAudioEnabled;
+
+    public async Task SetMirrorAudioEnabledAsync(bool enabled)
+    {
+        if (_disposed || _settings.MirrorAudioEnabled == enabled) return;
+        _settings = _settings with { MirrorAudioEnabled = enabled };
+        OnPropertyChanged(nameof(MirrorAudioEnabled));
+        await UpdateSettingsSafelyAsync(settings => settings with { MirrorAudioEnabled = enabled });
+    }
+
+    public async Task SetReduceGlassTransparencyAsync(bool reduce)
+    {
+        if (_disposed) return;
+        _settings = _settings with { ReduceGlassTransparency = reduce };
+        await UpdateSettingsSafelyAsync(settings => settings with { ReduceGlassTransparency = reduce });
+    }
+
+    internal void AddEmbeddedRecording(string serial, string path)
+    {
+        Recordings.Insert(0, new RecordingItemViewModel(new MirrorSession(Guid.NewGuid().ToString("N"),
+            serial, MirrorSessionState.Exited, null, DateTimeOffset.Now, RecordPath: path)));
+        OnPropertyChanged(nameof(HasNoRecordings));
     }
 
     public async Task SetAutoRefreshAsync(bool enabled)
@@ -728,7 +801,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_settings.AutoRefresh == enabled) return;
         _settings = _settings with { AutoRefresh = enabled };
         OnPropertyChanged(nameof(AutoRefresh));
-        if (await SaveSettingsSafelyAsync())
+        if (await UpdateSettingsSafelyAsync(settings => settings with { AutoRefresh = enabled }) is not null)
             StatusText = enabled ? "已启用设备自动刷新（每 5 秒）" : "已关闭设备自动刷新";
     }
 
@@ -738,7 +811,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings = _settings with { PerformanceMonitoringEnabled = enabled };
         ResetPerformance();
         OnPropertyChanged(nameof(PerformanceMonitoringEnabled));
-        await SaveSettingsSafelyAsync();
+        await UpdateSettingsSafelyAsync(settings => settings with { PerformanceMonitoringEnabled = enabled });
     }
 
     public async Task SetMirrorProfileAsync(string profileId)
@@ -747,7 +820,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!MirrorProfile.Presets.Any(profile => profile.Id == profileId)) return;
         SelectedMirrorProfileId = profileId;
         _settings = _settings with { MirrorProfileId = profileId };
-        if (await SaveSettingsSafelyAsync())
+        if (await UpdateSettingsSafelyAsync(settings => settings with { MirrorProfileId = profileId }) is not null)
             StatusText = $"镜像预设已切换为 {MirrorProfile.Presets.First(profile => profile.Id == profileId).Name}";
     }
 
@@ -757,7 +830,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_settings.FirstRunCompleted) return;
         _settings = _settings with { FirstRunCompleted = true };
         OnPropertyChanged(nameof(FirstRunCompleted));
-        await SaveSettingsSafelyAsync();
+        await UpdateSettingsSafelyAsync(settings => settings with { FirstRunCompleted = true });
     }
 
     public async Task InstallApkAsync(string? serial)
@@ -852,6 +925,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var failed = 0;
         foreach (var item in TransferQueue)
         {
+            item.TargetSerial = serial;
             item.IsComplete = false;
             item.Status = "等待中";
         }
@@ -1105,6 +1179,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             SelectedDeviceSerial = resolvedDevice;
             OnPropertyChanged(nameof(SelectedDeviceSerial));
             OnPropertyChanged(nameof(SelectedDeviceLabel));
+            OnPropertyChanged(nameof(SelectedDeviceShortLabel));
             OnPropertyChanged(nameof(SelectedDeviceContext));
             OnPropertyChanged(nameof(HasSelectedDevice));
             OnPropertyChanged(nameof(CanUseSelectedDevice));
@@ -1120,6 +1195,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                     ? "未发现设备，可通过 USB 或无线地址连接"
                     : $"已发现 {snapshot.Devices.Count} 台设备";
             OnPropertyChanged(nameof(OnlineSummary));
+            OnPropertyChanged(nameof(DeviceCountLabel));
             OnPropertyChanged(nameof(HasNoDevices));
         }
         catch (OperationCanceledException)
@@ -1181,17 +1257,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public async Task ClearRememberedEndpointsAsync()
     {
         if (_disposed) return;
-        _settings = _settings with
-        {
-            SchemaVersion = AppSettings.CurrentSchemaVersion,
-            LastEndpoint = string.Empty,
-            AutoReconnect = false,
-            HasConnectedBefore = false,
-            RememberedEndpoints = []
-        };
+        _settings = WithRememberedEndpoints(_settings, []);
         ReplaceRememberedEndpoints([]);
         Endpoint = string.Empty;
-        if (await SaveSettingsSafelyAsync())
+        if (await UpdateSettingsSafelyAsync(settings => WithRememberedEndpoints(settings, [])) is not null)
             StatusText = "已清除连接历史；当前在线设备不会断开";
     }
 
@@ -1525,20 +1594,50 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             SetStatus("请选择一台目标设备", InfoBarSeverity.Warning);
             return;
         }
-        EnterBusy();
-        SetStatus($"正在从 {serial} 下载 {RemoteFilePath}…", InfoBarSeverity.Informational);
+        if (!_fileOperationGate.Wait(0))
+        {
+            SetStatus("已有文件传输任务正在运行", InfoBarSeverity.Warning);
+            return;
+        }
+        var remotePath = RemoteFilePath;
+        var localDirectory = LocalDownloadDirectory;
+        var download = new DeviceDownloadTask(serial, remotePath, "下载中", true);
+        LatestDownload = download;
+        OnPropertyChanged(nameof(LatestDownload));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeToken);
+        _transferCancellation = cancellation;
+        Interlocked.Exchange(ref _transferRunning, 1);
+        EnterFileBusy();
+        IsDeviceFileDownloadRunning = true;
+        OnPropertyChanged(nameof(IsTransferRunning));
+        NotifyTasksState();
+        SetStatus($"正在从 {serial} 下载 {remotePath}…", InfoBarSeverity.Informational);
         try
         {
-            var result = await _adb.PullFileAsync(serial, RemoteFilePath, LocalDownloadDirectory, _lifetimeToken);
+            var result = await _adb.PullFileAsync(serial, remotePath, localDirectory, cancellation.Token);
+            LatestDownload = download with { Status = "已完成", Active = false, Destination = result };
             SetStatus(string.IsNullOrWhiteSpace(result) ? "设备文件下载完成" : $"下载完成：{result}", InfoBarSeverity.Success);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            LatestDownload = download with { Status = "已取消", Active = false };
+            SetStatus("设备文件下载已取消", InfoBarSeverity.Warning);
         }
         catch (Exception exception)
         {
+            LatestDownload = download with { Status = "失败", Active = false };
             SetStatus($"设备文件下载失败：{exception.Message}", InfoBarSeverity.Error);
         }
         finally
         {
-            ExitBusy();
+            _transferCancellation = null;
+            Interlocked.Exchange(ref _transferRunning, 0);
+            IsDeviceFileDownloadRunning = false;
+            OnPropertyChanged(nameof(LatestDownload));
+            OnPropertyChanged(nameof(IsTransferRunning));
+            NotifyTasksState();
+            ExitFileBusy();
+            _fileOperationGate.Release();
         }
     }
 
@@ -1735,6 +1834,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         EnterBusy();
         StatusText = $"正在 {serial} 上执行 ADB Shell 命令…";
         ShellOutput = $"$ {command}{Environment.NewLine}正在执行…";
+        var saveHistory = RecordShellCommandAsync(command);
         try
         {
             var output = await _adb.RunShellCommandAsync(serial, command, cancellation.Token);
@@ -1761,12 +1861,73 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             cancellation.Dispose();
             IsShellCommandRunning = false;
             ExitBusy();
+            await saveHistory;
         }
     }
 
     public void CancelDeviceShellCommand() => _shellCommandCancellation?.Cancel();
 
     public void ClearShellOutput() => ShellOutput = "尚未执行设备命令。";
+
+    public bool BrowseShellCommandHistory(bool older)
+    {
+        if (!HasShellCommandHistory) return false;
+        var nextIndex = Math.Clamp(_shellHistoryIndex + (older ? 1 : -1), -1, ShellCommandHistory.Count - 1);
+        if (nextIndex == _shellHistoryIndex) return nextIndex >= 0;
+
+        if (_shellHistoryIndex == -1) _shellHistoryDraft = ShellCommand;
+        _shellHistoryIndex = nextIndex;
+        SetField(ref _shellCommand, nextIndex == -1 ? _shellHistoryDraft : ShellCommandHistory[nextIndex], nameof(ShellCommand));
+        return true;
+    }
+
+    public async Task ClearShellCommandHistoryAsync()
+    {
+        if (_disposed || !HasShellCommandHistory) return;
+        var previousHistory = _settings.ShellCommandHistory;
+        SetShellCommandHistory([]);
+        var revision = _shellHistoryRevision;
+        if (await UpdateSettingsSafelyAsync(settings => settings with { ShellCommandHistory = [] }) is not null)
+        {
+            if (_shellHistoryRevision == revision) StatusText = "已清除 Shell 命令历史";
+        }
+        else if (!_disposed && _shellHistoryRevision == revision)
+        {
+            SetShellCommandHistory(previousHistory);
+        }
+    }
+
+    private async Task RecordShellCommandAsync(string command)
+    {
+        SetShellCommandHistory(NormalizeShellCommandHistory(ShellCommandHistory.Prepend(command)));
+        var revision = _shellHistoryRevision;
+        var saved = await UpdateSettingsSafelyAsync(settings => settings with
+        {
+            ShellCommandHistory = NormalizeShellCommandHistory(settings.ShellCommandHistory.Prepend(command))
+        });
+        if (!_disposed && saved is not null && _shellHistoryRevision == revision
+            && !ShellCommandHistory.SequenceEqual(saved.ShellCommandHistory, StringComparer.Ordinal))
+        {
+            SetShellCommandHistory(saved.ShellCommandHistory);
+        }
+    }
+
+    private void SetShellCommandHistory(string[] commands)
+    {
+        _settings = _settings with { ShellCommandHistory = commands };
+        _shellHistoryRevision++;
+        _shellHistoryIndex = -1;
+        _shellHistoryDraft = string.Empty;
+        OnPropertyChanged(nameof(ShellCommandHistory));
+        OnPropertyChanged(nameof(HasShellCommandHistory));
+    }
+
+    private static string[] NormalizeShellCommandHistory(IEnumerable<string> commands) =>
+        commands.Where(command => !string.IsNullOrWhiteSpace(command))
+            .Select(command => command.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaximumShellHistoryEntries)
+            .ToArray();
 
     public async Task ArrangeMirrorWindowsAsync(MirrorWindowLayout layout)
     {
@@ -1782,49 +1943,51 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private async Task<bool> SaveSettingsSafelyAsync()
+    private async Task<AppSettings?> UpdateSettingsSafelyAsync(Func<AppSettings, AppSettings> update)
     {
         try
         {
-            await _settingsStore.SaveAsync(_settings, _lifetimeToken);
-            return true;
+            return await _settingsStore.UpdateAsync(update, _lifetimeToken);
         }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             StatusText = $"设置暂时无法保存：{exception.Message}";
         }
-        return false;
+        return null;
     }
 
     private async Task RememberEndpointsAsync(IEnumerable<string> endpoints)
     {
         if (_disposed) return;
-        var updated = _settings.RememberedEndpoints;
-        foreach (var endpoint in endpoints)
-        {
-            try
-            {
-                updated = ConnectionHistory.Add(updated, AdbEndpoint.Normalize(endpoint));
-            }
-            catch (ArgumentException)
-            {
-                // Ignore malformed serials reported by third-party ADB implementations.
-            }
-        }
+        var additions = NormalizeConnectionEndpoints(endpoints);
+        if (additions.Length == 0) return;
+        AppSettings AddEndpoints(AppSettings settings) => WithRememberedEndpoints(settings, ConnectionHistory.Normalize(
+            additions.Reverse().Concat(NormalizeRememberedSettings(settings).RememberedEndpoints)));
 
-        if (updated.SequenceEqual(_settings.RememberedEndpoints, StringComparer.OrdinalIgnoreCase)) return;
-        _settings = _settings with
-        {
-            SchemaVersion = AppSettings.CurrentSchemaVersion,
-            LastEndpoint = updated.FirstOrDefault() ?? string.Empty,
-            AutoReconnect = false,
-            HasConnectedBefore = updated.Length > 0,
-            RememberedEndpoints = updated
-        };
+        _settings = AddEndpoints(_settings);
+        var updated = _settings.RememberedEndpoints;
         ReplaceRememberedEndpoints(updated);
-        await SaveSettingsSafelyAsync();
+        var persisted = await UpdateSettingsSafelyAsync(AddEndpoints);
+        if (!_disposed && persisted is not null && ReferenceEquals(_settings.RememberedEndpoints, updated)
+            && !updated.SequenceEqual(persisted.RememberedEndpoints, StringComparer.OrdinalIgnoreCase))
+        {
+            _settings = WithRememberedEndpoints(_settings, persisted.RememberedEndpoints);
+            ReplaceRememberedEndpoints(persisted.RememberedEndpoints);
+        }
     }
+
+    private static AppSettings NormalizeRememberedSettings(AppSettings settings) => WithRememberedEndpoints(settings,
+        NormalizeConnectionEndpoints(settings.UpgradeConnectionHistory().RememberedEndpoints));
+
+    private static AppSettings WithRememberedEndpoints(AppSettings settings, string[] endpoints) => settings with
+    {
+        SchemaVersion = AppSettings.CurrentSchemaVersion,
+        LastEndpoint = endpoints.FirstOrDefault() ?? string.Empty,
+        AutoReconnect = false,
+        HasConnectedBefore = endpoints.Length > 0,
+        RememberedEndpoints = endpoints
+    };
 
     private void ReplaceRememberedEndpoints(IEnumerable<string> endpoints)
     {
@@ -1877,6 +2040,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _updateDownloadCancellation?.Cancel();
         _shellCommandCancellation?.Cancel();
         _performanceCancellation?.Cancel();
+        _performanceTestCancellation?.Cancel();
         _refreshCoordinator.InvalidatePendingRefreshes();
         _lifetimeCancellation.Cancel();
         _lifetimeCancellation.Dispose();
@@ -2111,6 +2275,7 @@ public sealed class TransferItemViewModel : INotifyPropertyChanged
         };
     }
     public string Path { get; }
+    internal string? TargetSerial { get; set; }
     public string FileName { get; }
     public string SizeLabel { get; }
     public string Status
@@ -2130,3 +2295,5 @@ public sealed class TransferItemViewModel : INotifyPropertyChanged
     }
     public event PropertyChangedEventHandler? PropertyChanged;
 }
+
+public sealed record DeviceDownloadTask(string Serial, string RemotePath, string Status, bool Active, string? Destination = null);

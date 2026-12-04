@@ -161,13 +161,17 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
             "if [ -r \"$p\" ]; then v=$(cat \"$p\" 2>/dev/null); " +
             "if [ -n \"$v\" ]; then gpu_found=1; printf \"GPU_PATH=%s\\nGPU_VALUE=%s\\n\" \"$p\" \"$v\"; break; fi; fi; done; " +
             "p=/sys/class/kgsl/kgsl-3d0/gpubusy; if [ -z \"$gpu_found\" ] && [ -r \"$p\" ]; then v=$(cat \"$p\" 2>/dev/null); " +
-            "[ -n \"$v\" ] && printf \"KGSL_BUSY_PATH=%s\\nKGSL_BUSY_VALUE=%s\\n\" \"$p\" \"$v\"; fi; " +
+            "if [ -n \"$v\" ]; then gpu_found=1; printf \"KGSL_BUSY_PATH=%s\\nKGSL_BUSY_VALUE=%s\\n\" \"$p\" \"$v\"; fi; fi; " +
+            "if [ -z \"$gpu_found\" ] && [ -d /sys/class/mpgpu ]; then " +
+            "case \"$(ls /sys/class/mpgpu 2>&1)\" in *'Permission denied'*) printf 'GPU_STATUS=RESTRICTED\\n';; esac; fi; " +
             "dmc_found=; " +
             "for p in /sys/class/devfreq/dmc/load /sys/class/devfreq/*dmc*/load /sys/class/devfreq/*ddr*/load; do " +
             "if [ -r \"$p\" ]; then dmc_found=1; printf \"DMC_PATH=%s\\n\" \"$p\"; " +
             "for attempt in 1 2 3; do v=$(cat \"$p\" 2>/dev/null); " +
             "[ -n \"$v\" ] && printf \"DMC_VALUE=%s\\n\" \"$v\"; sleep 0.05; done; break; fi; done; " +
             "if [ -z \"$dmc_found\" ] && [ \"$(getprop ro.hardware 2>/dev/null)\" = qcom ]; then printf \"DMC_STATUS=RESTRICTED\\n\"; fi; " +
+            "if [ -z \"$dmc_found\" ] && [ -d /sys/class/aml_ddr ]; then " +
+            "case \"$(ls -ld /sys/class/aml_ddr/bandwidth 2>&1)\" in *'Permission denied'*) printf 'DMC_STATUS=RESTRICTED\\n';; esac; fi; " +
             "for z in /sys/class/thermal/thermal_zone*; do " +
             "[ -r \"$z/type\" ] && [ -r \"$z/temp\" ] || continue; " +
             "IFS= read -r t < \"$z/type\"; IFS= read -r v < \"$z/temp\"; " +
@@ -303,19 +307,59 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
             if (!targets.TryGetValue(Path.GetDirectoryName(target.Key)!, out var parent) || !parent.IsDirectory)
                 throw new AdbCommandException("设备目录结构在枚举过程中发生变化，请重试下载。");
         }
-        foreach (var target in targets.Where(item => item.Value.IsDirectory).OrderBy(item => item.Key.Length))
+        var staged = Path.Combine(fullDirectory, $".adb-mirror-{Guid.NewGuid():N}.download");
+        ValidateDownloadTarget(fullDirectory, staged, isDirectory: true);
+        Directory.CreateDirectory(staged);
+        try
         {
+            var directoryTargets = targets.Where(item => item.Value.IsDirectory).OrderBy(item => item.Key.Length).ToArray();
+            var fileTargets = targets.Where(item => !item.Value.IsDirectory).ToArray();
+            foreach (var target in directoryTargets)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(StagePath(target.Key));
+            }
+            foreach (var target in fileTargets)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await PullSingleFileAsync(normalizedSerial, target.Value.RemotePath, StagePath(target.Key), cancellationToken);
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
-            ValidateDownloadTarget(fullDirectory, target.Key, isDirectory: true);
-            Directory.CreateDirectory(target.Key);
+            foreach (var target in targets)
+                ValidateDownloadTarget(fullDirectory, target.Key, target.Value.IsDirectory);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Directory.Exists(destination))
+            {
+                Directory.Move(staged, destination);
+            }
+            else
+            {
+                // Merge only new entries when the destination directory already exists.
+                // Once publishing starts, finish the merge without honouring late cancellation.
+                foreach (var target in directoryTargets)
+                {
+                    ValidateDownloadTarget(fullDirectory, target.Key, isDirectory: true);
+                    Directory.CreateDirectory(target.Key);
+                }
+                foreach (var target in fileTargets)
+                {
+                    ValidateDownloadTarget(fullDirectory, target.Key, isDirectory: false);
+                    File.Move(StagePath(target.Key), target.Key);
+                }
+            }
         }
-        foreach (var target in targets.Where(item => !item.Value.IsDirectory))
+        finally
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            ValidateDownloadTarget(fullDirectory, target.Key, isDirectory: false);
-            await PullSingleFileAsync(normalizedSerial, target.Value.RemotePath, target.Key, cancellationToken);
+            try { if (Directory.Exists(staged)) Directory.Delete(staged, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A lock on the staging tree must not obscure the download result.
+            }
         }
         return $"已下载 {files.Count} 个文件至 {destination}";
+
+        string StagePath(string target) => Path.Combine(staged, Path.GetRelativePath(destination, target));
     }
 
     private async Task<IReadOnlyList<string>> EnumerateRemotePathsAsync(
@@ -342,7 +386,8 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
             using (new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
             await ExecuteAsync(["-s", serial, "pull", remotePath, temporaryPath], TimeSpan.FromMinutes(5), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, destination, overwrite: true);
+            ValidateDownloadTarget(Path.GetDirectoryName(destination)!, destination, isDirectory: false);
+            File.Move(temporaryPath, destination);
         }
         finally
         {
@@ -388,8 +433,8 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
             catch (DirectoryNotFoundException) { }
             if (current == fullRoot) break;
         }
-        if (isDirectory ? File.Exists(fullTarget) : Directory.Exists(fullTarget))
-            throw new AdbCommandException("本地已有同名的文件或目录，与设备目录结构冲突。");
+        if (File.Exists(fullTarget) || !isDirectory && Directory.Exists(fullTarget))
+            throw new AdbCommandException($"本地已有同名文件或目录：{fullTarget}。请选择其他保存目录或先处理同名项。");
     }
 
     public async Task SendKeyEventAsync(string serial, int keyCode, CancellationToken cancellationToken = default)
@@ -498,7 +543,7 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
     private static void EnsureSuccess(CommandResult result)
     {
         if (result.Cancelled) throw new OperationCanceledException("ADB 操作已取消。");
-        if (result.TimedOut) throw new AdbCommandException("ADB 操作超时。");
+        if (result.TimedOut) throw new AdbCommandException("ADB 操作超时。", timedOut: true);
         if (result.ExitCode != 0)
         {
             throw new AdbCommandException(ErrorOutput(result), result.ExitCode);

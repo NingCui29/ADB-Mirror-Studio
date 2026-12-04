@@ -19,7 +19,8 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
             LastEndpoint = "pixel.local:5555",
             HasConnectedBefore = true,
             PerformanceMonitoringEnabled = performanceMonitoringEnabled,
-            RememberedEndpoints = ["pixel.local:5555", "192.168.1.8:5555"]
+            RememberedEndpoints = ["pixel.local:5555", "192.168.1.8:5555"],
+            ShellCommandHistory = ["echo '你好'", "pm list packages | grep com.android"]
         };
 
         await store.SaveAsync(expected);
@@ -36,6 +37,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
         Assert.Equal(expected.AutoReconnect, actual.AutoReconnect);
         Assert.Equal(expected.HasConnectedBefore, actual.HasConnectedBefore);
         Assert.Equal(expected.RememberedEndpoints, actual.RememberedEndpoints);
+        Assert.Equal(expected.ShellCommandHistory, actual.ShellCommandHistory);
         Assert.False(File.Exists(Path.Combine(_directory, "settings.json.tmp")));
     }
 
@@ -52,7 +54,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
         Assert.Equal(AppSettings.Default, actual);
         Assert.Contains("损坏", store.LastLoadWarning!);
         Assert.False(File.Exists(path));
-        var backup = Assert.Single(Directory.GetFiles(_directory));
+        var backup = Assert.Single(Directory.GetFiles(_directory, "*.bak"));
         Assert.Contains(".corrupt-", backup);
         Assert.Equal("{not-json", await File.ReadAllTextAsync(backup));
     }
@@ -71,7 +73,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
         Assert.Equal(AppSettings.Default, actual);
         Assert.Contains("暂时不可读取", store.LastLoadWarning!);
         Assert.True(File.Exists(path));
-        Assert.Equal([path], Directory.GetFiles(_directory));
+        Assert.Equal([path], Directory.GetFiles(_directory, "*.json"));
     }
 
     [Fact]
@@ -115,7 +117,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Load_SettingsWithoutPerformanceMonitoring_DefaultsToDisabled()
+    public async Task Load_PreviousSettings_DefaultsToDisabledMonitoringAndEmptyShellHistory()
     {
         Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, "settings.json");
@@ -135,6 +137,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
         Assert.Equal("Dark", actual.Theme);
         Assert.True(actual.AutoRefresh);
         Assert.False(actual.PerformanceMonitoringEnabled);
+        Assert.Empty(actual.ShellCommandHistory);
     }
 
     [Fact]
@@ -149,7 +152,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
         var actual = await new JsonAppSettingsStore(path).LoadAsync();
 
         Assert.Contains(candidates, item => item.LastEndpoint == actual.LastEndpoint);
-        Assert.Equal([path], Directory.GetFiles(_directory));
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
     [Fact]
@@ -163,7 +166,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
             store.SaveAsync(AppSettings.Default, new CancellationToken(true)));
 
         Assert.Equal("original.local:5555", (await store.LoadAsync()).LastEndpoint);
-        Assert.Equal([path], Directory.GetFiles(_directory));
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
     [Fact]
@@ -179,7 +182,54 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
 
         Assert.Equal("Dark", (await store.LoadAsync()).Theme);
         using var reader = new StreamReader(previousSnapshot);
-        Assert.Contains("System", await reader.ReadToEndAsync());
+        Assert.Contains(AppSettings.Default.Theme, await reader.ReadToEndAsync());
+    }
+
+    [Fact]
+    public async Task Update_UsesCurrentSettingsInsteadOfAPreviouslyLoadedSnapshot()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        var first = new JsonAppSettingsStore(path);
+        var second = new JsonAppSettingsStore(path);
+        Assert.True((await second.LoadAsync()).AutoRefresh);
+
+        await first.UpdateAsync(settings => settings with { AutoRefresh = false });
+        await second.UpdateAsync(settings => settings with { ShellCommandHistory = ["getprop"] });
+
+        var actual = await first.LoadAsync();
+        Assert.False(actual.AutoRefresh);
+        Assert.Equal(["getprop"], actual.ShellCommandHistory);
+    }
+
+    [Fact]
+    public async Task Update_SerializesConcurrentReadModifyWriteOperations()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        var expected = Enumerable.Range(1, 24).Select(index => $"command-{index}").ToArray();
+        await Task.WhenAll(expected.Select(command => new JsonAppSettingsStore(path).UpdateAsync(settings => settings with
+        {
+            ShellCommandHistory = [.. settings.ShellCommandHistory, command]
+        })));
+
+        var actual = await new JsonAppSettingsStore(path).LoadAsync();
+        Assert.Equal(expected.Order(), actual.ShellCommandHistory.Order());
+    }
+
+    [Fact]
+    public async Task Update_WaitsForAnExclusiveFileLockAndCanBeCancelled()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "settings.json");
+        var store = new JsonAppSettingsStore(path);
+        await store.SaveAsync(AppSettings.Default);
+        using (var otherInstance = new FileStream(path + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200)))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.UpdateAsync(
+                settings => settings with { Theme = "Dark" }, cancellation.Token));
+        }
+
+        Assert.Equal(AppSettings.Default.Theme, (await store.LoadAsync()).Theme);
     }
 
     public void Dispose()

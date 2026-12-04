@@ -13,8 +13,17 @@ public sealed record AppSettings(
 {
     public const int CurrentSchemaVersion = 2;
 
+    private string[] _shellCommandHistory = [];
+
     public string[] RememberedEndpoints { get; init; } = [];
+    public string[] ShellCommandHistory
+    {
+        get => _shellCommandHistory;
+        init => _shellCommandHistory = value ?? [];
+    }
     public bool PerformanceMonitoringEnabled { get; init; }
+    public bool ReduceGlassTransparency { get; init; }
+    public bool MirrorAudioEnabled { get; init; } = true;
 
     public AppSettings UpgradeConnectionHistory()
     {
@@ -36,7 +45,7 @@ public sealed record AppSettings(
 
     public static AppSettings Default { get; } = new(
         CurrentSchemaVersion,
-        "System",
+        "Light",
         "zh-CN",
         string.Empty,
         true);

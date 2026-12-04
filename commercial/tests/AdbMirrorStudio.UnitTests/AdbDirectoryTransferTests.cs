@@ -127,21 +127,64 @@ public sealed class AdbDirectoryTransferTests : IDisposable
             CreateService(runner).PullFileAsync("device", "/sdcard/tree", _directory, cancellation.Token));
 
         Assert.Single(runner.Pulls);
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_directory, "tree")));
+        Assert.False(Directory.Exists(Path.Combine(_directory, "tree")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory, "*.download"));
     }
 
     [Fact]
-    public async Task PullFileAsync_FailedUnicodeFileTransferPreservesPreviousFile()
+    public async Task PullFileAsync_RejectsExistingFileBeforeDownloading()
     {
-        var runner = new TransferRunner(false, [], []) { FailPull = true };
+        var runner = new TransferRunner(false, [], []);
         var destination = Path.Combine(_directory, "中文 &文件'.txt");
         await File.WriteAllTextAsync(destination, "previous data");
 
-        await Assert.ThrowsAsync<AdbCommandException>(() =>
+        var error = await Assert.ThrowsAsync<AdbCommandException>(() =>
             CreateService(runner).PullFileAsync("device", "/sdcard/中文 &文件'.txt", _directory));
 
+        Assert.Contains("同名", error.Message);
+        Assert.Empty(runner.Pulls);
         Assert.Equal("previous data", await File.ReadAllTextAsync(destination));
         Assert.Empty(Directory.EnumerateFiles(_directory, "*.download"));
+    }
+
+    [Fact]
+    public async Task PullFileAsync_RejectsConflictInExistingDirectoryBeforeAnyFileIsDownloaded()
+    {
+        const string remote = "/sdcard/tree";
+        var runner = new TransferRunner(true, [remote], [$"{remote}/new.txt", $"{remote}/existing.txt"]);
+        var destination = Directory.CreateDirectory(Path.Combine(_directory, "tree")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(destination, "existing.txt"), "keep");
+
+        await Assert.ThrowsAsync<AdbCommandException>(() => CreateService(runner).PullFileAsync("device", remote, _directory));
+
+        Assert.Empty(runner.Pulls);
+        Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(destination, "existing.txt")));
+        Assert.False(File.Exists(Path.Combine(destination, "new.txt")));
+    }
+
+    [Fact]
+    public async Task PullFileAsync_FailureOnSecondFileDoesNotPublishTheFirstFile()
+    {
+        const string remote = "/sdcard/tree";
+        var runner = new TransferRunner(true, [remote], [$"{remote}/first.txt", $"{remote}/second.txt"]) { FailOnPull = 2 };
+
+        await Assert.ThrowsAsync<AdbCommandException>(() => CreateService(runner).PullFileAsync("device", remote, _directory));
+
+        Assert.Equal(2, runner.Pulls.Count);
+        Assert.False(Directory.Exists(Path.Combine(_directory, "tree")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory, "*.download"));
+    }
+
+    [Fact]
+    public async Task PullFileAsync_PreservesAFileCreatedWhileTheDownloadIsInProgress()
+    {
+        var destination = Path.Combine(_directory, "report.txt");
+        var runner = new TransferRunner(false, [], []) { AfterPull = () => File.WriteAllText(destination, "created elsewhere") };
+
+        await Assert.ThrowsAsync<AdbCommandException>(() => CreateService(runner).PullFileAsync("device", "/sdcard/report.txt", _directory));
+
+        Assert.Equal("created elsewhere", await File.ReadAllTextAsync(destination));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory, "*.download"));
     }
 
     [Fact]
@@ -163,7 +206,7 @@ public sealed class AdbDirectoryTransferTests : IDisposable
         var runner = new QueuedPullRunner();
         var service = CreateService(runner);
         var destination = Path.Combine(_directory, screenshot ? "previous.png" : "previous.txt");
-        await File.WriteAllTextAsync(destination, "previous data");
+        if (screenshot) await File.WriteAllTextAsync(destination, "previous data");
         var context = new QueuedContext();
         var previousContext = SynchronizationContext.Current;
         Task<string> transfer;
@@ -176,6 +219,7 @@ public sealed class AdbDirectoryTransferTests : IDisposable
         }
         finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
 
+        if (!screenshot) await File.WriteAllTextAsync(destination, "previous data");
         runner.CompletePull();
         await context.HasPosted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         cancellation.Cancel();
@@ -243,7 +287,7 @@ public sealed class AdbDirectoryTransferTests : IDisposable
         public List<CommandRequest> Requests { get; } = [];
         public List<CommandRequest> Pulls { get; } = [];
         public string? DirectoryOutput { get; init; }
-        public bool FailPull { get; init; }
+        public int? FailOnPull { get; init; }
         public Action? AfterPull { get; init; }
 
         public Task<CommandResult> RunAsync(CommandRequest request, CancellationToken cancellationToken = default)
@@ -256,8 +300,9 @@ public sealed class AdbDirectoryTransferTests : IDisposable
                 Assert.True(File.Exists(request.Arguments[^1]), "An existing regular target prevents adb from recursing if the source became a directory.");
                 File.WriteAllText(request.Arguments[^1], "downloaded");
                 AfterPull?.Invoke();
-                return Task.FromResult(new CommandResult(FailPull ? 1 : 0, string.Empty,
-                    FailPull ? "device disconnected" : string.Empty, TimeSpan.Zero, false, false));
+                var failed = Pulls.Count == FailOnPull;
+                return Task.FromResult(new CommandResult(failed ? 1 : 0, string.Empty,
+                    failed ? "device disconnected" : string.Empty, TimeSpan.Zero, false, false));
             }
             var command = request.Arguments[^1];
             var output = command.StartsWith("if [ -d ", StringComparison.Ordinal) ? isDirectory ? "directory" : "file"
