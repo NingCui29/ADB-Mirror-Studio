@@ -8,6 +8,22 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "AdbMirrorStudio.Tests", Guid.NewGuid().ToString("N"));
 
     [Theory]
+    [InlineData(null, 100)]
+    [InlineData(0, 0)]
+    [InlineData(64, 64)]
+    public async Task Load_GlassTransparencyDefaultsOnlyWhenMissing(int? saved, int expected)
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "settings.json");
+        var data = new System.Text.Json.Nodes.JsonObject { ["schemaVersion"] = 2, ["theme"] = "GlassDark" };
+        if (saved.HasValue) data["glassTransparency"] = saved.Value;
+        await File.WriteAllTextAsync(path, data.ToJsonString());
+        var actual = await new JsonAppSettingsStore(path).LoadAsync();
+        Assert.Equal("GlassDark", actual.Theme);
+        Assert.Equal(expected, actual.GlassTransparency);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SaveAndLoad_RoundTripsSettings(bool performanceMonitoringEnabled)

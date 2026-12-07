@@ -1,5 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirror Studio 原型</title>
 <div id="studio-redesign" lang="zh-CN" aria-label="Mirror Studio 交互原型">
   <style>
+    body { margin: 0; }
     #studio-redesign {
       color-scheme: light;
       --space: 12px;
@@ -7,7 +12,8 @@
       --panel-padding: 14px;
       --canvas: light-dark(#F6F3ED,#17181A);
       --rail: light-dark(#ECE9E2,#1F2023);
-      --panel: light-dark(#FFFDFA,#28292D);
+      --panel: light-dark(#FBF9F5,#28292D);
+      --button-face: light-dark(#FFFFFF,#36383E);
       --raised: light-dark(#F3F0EA,#303137);
       --edge: light-dark(#D4CFC5,#3E4046);
       --text: light-dark(#262625,#F0F1F3);
@@ -35,17 +41,34 @@
     #studio-redesign[data-theme="dark"] { color-scheme: dark; }
     #studio-redesign[data-theme="glass"] {
       color-scheme: light;
-      --canvas: #EDF0F4;
-      --rail: #F2F5F8;
-      --panel: #FAFBFD;
-      --raised: #F0F3F7;
-      --edge: #C4CCD5;
-      --text: #202A34;
-      --muted: #51606F;
-      --subtle: #738498;
-      --tint: #E4EEF7;
-      --glass-shadow: 0 3px 16px #34495D28;
-      --glass-rim: inset 0 1px 1px #FFFFFFE0, inset 0 -1px 1px #6178933D;
+      --canvas: transparent;
+      --rail: #F0F3F3;
+      --panel: #F8FAFA;
+      --button-face: #FFFFFF;
+      --raised: #EEF2F2;
+      --edge: #CBD5D7;
+      --text: #233237;
+      --muted: #42575D;
+      --subtle: #586D74;
+      --glass-window-fill: rgb(246 243 237 / var(--glass-alpha,0%));
+      --glass-controls-fill: rgb(242 248 249 / var(--glass-alpha,0%));
+      --glass-dialog-fill: rgb(246 251 252 / var(--glass-alpha,0%));
+      --glass-shadow: 0 3px 16px #172f3928;
+    }
+    #studio-redesign[data-theme="glass"][data-glass-tone="dark"] {
+      color-scheme: dark;
+      --rail: #1C272C;
+      --panel: #212D31;
+      --button-face: #304047;
+      --raised: #28363B;
+      --edge: #52696F;
+      --text: #F1F7F7;
+      --muted: #C4D1D3;
+      --subtle: #A7B8BD;
+      --glass-window-fill: rgb(23 24 26 / var(--glass-alpha,0%));
+      --glass-controls-fill: rgb(32 49 56 / var(--glass-alpha,0%));
+      --glass-dialog-fill: rgb(29 43 49 / var(--glass-alpha,0%));
+      --glass-shadow: 0 3px 18px #0008;
     }
     #studio-redesign *, #studio-redesign *::before, #studio-redesign *::after { box-sizing: border-box; }
     #studio-redesign [hidden] { display: none !important; }
@@ -60,7 +83,7 @@
     #studio-redesign .s-titlebar { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 17px; background: var(--rail); border-bottom: 1px solid var(--edge); }
     #studio-redesign .s-brand, #studio-redesign .s-inline { display: flex; align-items: center; gap: 9px; min-width: 0; }
     #studio-redesign .s-brand strong { font-size: 15px; font-weight: 680; letter-spacing: -.015em; }
-    #studio-redesign .s-mark { display: grid; place-items: center; width: 31px; height: 31px; flex: none; border-radius: 8px; background: var(--accent); color: var(--accent-ink); }
+    #studio-redesign .s-mark { display: grid; place-items: center; width: 31px; height: 31px; flex: none; border-radius: 8px; background: transparent; }
     #studio-redesign .s-demo { color: var(--muted); font-size: 11px; }
     #studio-redesign .s-shell { display: grid; grid-template-columns: 194px minmax(0,1fr); grid-template-rows: minmax(0,1fr); min-width: 0; block-size: 663px; }
     #studio-redesign .s-rail { display: flex; flex-direction: column; min-width: 0; gap: 19px; padding: 16px 11px 13px; background: var(--rail); border-right: 1px solid var(--edge); }
@@ -83,7 +106,7 @@
     #studio-redesign .s-dot.off { background: var(--muted); }
     #studio-redesign .s-nav-count { margin-left: auto; color: var(--muted); font: 11px var(--mono); }
     #studio-redesign .s-main { display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-width: 0; min-height: 0; padding: 20px 21px 14px; }
-    #studio-redesign .s-workspace { min-width: 0; overflow: hidden auto; scrollbar-gutter: stable; padding: 2px 3px 6px; margin: -2px -3px 0; }
+    #studio-redesign .s-workspace { min-width: 0; overflow: hidden auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; padding: 2px 3px 6px; margin: -2px -3px 0; }
     #studio-redesign .s-page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 9px 15px; margin-bottom: 16px; min-width: 0; }
     #studio-redesign .s-context { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 4px; }
     #studio-redesign h1 { font-size: clamp(25px,3.2cqw,34px); font-weight: 710; line-height: 1.24; letter-spacing: -.038em; }
@@ -98,7 +121,7 @@
     #studio-redesign .s-panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 11px; min-width: 0; }
     #studio-redesign .s-pad { padding: var(--panel-padding); }
     #studio-redesign .s-pad > :is(h2,h3) { margin-bottom: 9px; }
-    #studio-redesign .s-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--edge); border-radius: 7px; min-height: 34px; padding: 6px 10px; background: var(--raised); font-weight: 620; text-align: center; }
+    #studio-redesign .s-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--edge); border-radius: 7px; min-height: 34px; padding: 6px 10px; background: var(--button-face); font-weight: 620; text-align: center; }
     #studio-redesign .s-button:hover:not(:disabled) { border-color: var(--subtle); }
     #studio-redesign .s-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
     #studio-redesign .s-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
@@ -262,7 +285,7 @@
     #studio-redesign .s-theme-preview { grid-column: 1/-1; display: grid; grid-template-columns: 25% 1fr; grid-template-rows: 9px 1fr; min-height: 58px; background: var(--preview-bg); border: 1px solid var(--preview-edge); overflow: hidden; border-radius: 5px; }
     #studio-redesign .s-theme-preview[data-theme-option="light"] { --preview-bg: #F6F3ED; --preview-frame: #ECE9E2; --preview-card: #FFFDFA; --preview-edge: #ACA69B; --preview-mark: #087BBF; }
     #studio-redesign .s-theme-preview[data-theme-option="dark"] { --preview-bg: #17181A; --preview-frame: #1F2023; --preview-card: #28292D; --preview-edge: #52545A; --preview-mark: #8BCEFF; }
-    #studio-redesign .s-theme-preview[data-theme-option="glass"] { --preview-bg: linear-gradient(138deg,#EFF4F8,#D9E3EE 46%,#EFF3F7); --preview-frame: #FFFFFF76; --preview-card: #FAFBFD; --preview-edge: #9BACBF; --preview-mark: #087BBF; }
+    #studio-redesign .s-theme-preview[data-theme-option="glass"] { --preview-bg: var(--rail); --preview-frame: var(--rail); --preview-card: var(--button-face); --preview-edge: var(--edge); --preview-mark: var(--accent); }
     #studio-redesign .s-theme-preview > span:first-child { grid-column: 1/-1; background: var(--preview-frame); border-bottom: 1px solid var(--preview-edge); }
     #studio-redesign .s-theme-preview > span:nth-child(2) { background: var(--preview-frame); border-right: 1px solid var(--preview-edge); padding: 6px 4px; }
     #studio-redesign .s-theme-preview > span:nth-child(2)::after { content: ""; display: block; width: 80%; height: 3px; background: var(--preview-mark); border-radius: 3px; }
@@ -274,7 +297,7 @@
     #studio-redesign .s-settings-sheet legend { color: var(--text); font-size: 16px; margin-bottom: 10px; }
     #studio-redesign .s-settings-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(100px,176px); align-items: center; gap: 10px; min-height: 45px; padding-block: 5px; }
     #studio-redesign .s-settings-row + .s-settings-row { border-top: 1px solid var(--edge); }
-    #studio-redesign .s-settings-row > :is(button,input[type="checkbox"]) { justify-self: end; }
+    #studio-redesign .s-settings-row > :is(button,input[type="checkbox"],.s-tabbar) { justify-self: end; }
     #studio-redesign .s-settings-row > input[type="checkbox"] { width: 16px; height: 16px; margin: 0 4px; }
     #studio-redesign .s-settings-results { padding: 4px 9px; margin-bottom: 5px; border-radius: 7px; background: var(--raised); }
     #studio-redesign .s-modal:has([data-device-query]) { width: min(640px,calc(100% - 25px)); }
@@ -292,42 +315,80 @@
     #studio-redesign .s-toast { padding: 8px 9px; margin-top: 11px; border-left: 2px solid var(--accent); color: var(--accent-text); background: var(--tint); border-radius: 5px; overflow-wrap: anywhere; }
     #studio-redesign .s-export-text { min-height: 120px; resize: vertical; font: 11px/1.55 var(--mono); }
     #studio-redesign .s-invalid { color: var(--red); font-size: 11px; }
-    #studio-redesign[data-theme="glass"]::before {
-      content: ""; position: absolute; inset: 0; border-radius: var(--window-radius); pointer-events: none;
-      background: radial-gradient(ellipse at 0% 0%,#DDE8F3,transparent 55%),linear-gradient(158deg,#F1F3F7 25%,#D4DFEA 76%,#F0F2F6);
+    /* This image is outside the app window and serves as the preview desktop. */
+    #studio-redesign .s-preview-desktop { display: none; }
+    #studio-redesign[data-theme="glass"] { padding: clamp(7px,1.95vw,24px); }
+    #studio-redesign[data-theme="glass"] .s-preview-desktop {
+      display: block; position: absolute; inset: 0; pointer-events: none;
+      background: url("./glass-preview-desktop.webp") center 51% / cover;
     }
-    #studio-redesign[data-theme="glass"] :is(.s-titlebar,.s-rail) { background: transparent; }
+
+
+
+    #studio-redesign[data-theme="glass"][data-reduce-glass="false"] .s-switch-device { background: var(--glass-controls-fill); }
+
+    #studio-redesign[data-theme="glass"] .s-log { background: var(--raised); }
     #studio-redesign[data-theme="glass"] .s-nav[aria-current="page"] {
       background: var(--tint);
-      border-color: #97B8D2;
+      border-color: var(--edge);
+    }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="false"] .s-window {
+      --panel: light-dark(#f6fcff24,#c2e5fb10);
+      --button-face: light-dark(#f6fcff4d,#c2e5fb26);
+      --glass-controls-fill: transparent;
+      --rail: light-dark(#2034440d,#daeefa0d);
+      --raised: light-dark(#20344415,#daeefa18);
+      --tint: light-dark(#087BBF29,#8BCEFF30);
+      --edge: light-dark(#1a303d42,#cbe1ef45);
+      --muted: light-dark(#26363e,#dce7eb);
+      --success-tint: light-dark(#10704b21,#48ca9626);
+    }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="false"] .s-window .s-nav[aria-current="page"] {
+      box-shadow: inset 3px 0 var(--accent);
+      border-color: transparent;
     }
     @supports (backdrop-filter: blur(1px)) {
-      #studio-redesign[data-theme="glass"] [data-glass-surface] {
-        --glass-tint: rgb(245 249 253 / 65%);
-        background: radial-gradient(ellipse at var(--light-x,35%) var(--light-y,0%),rgb(255 255 255 / var(--light-strength,.48)),transparent 68%),var(--glass-tint);
-        backdrop-filter: blur(4px) saturate(112%);
-        box-shadow: var(--glass-rim), var(--glass-shadow);
+      #studio-redesign[data-theme="glass"] :is([data-glass-surface],.s-toast) {
+        --glass-tint: var(--glass-dialog-fill);
+        background: var(--glass-tint);
+        backdrop-filter: var(--glass-filter, blur(16px));
+        box-shadow: var(--glass-shadow);
       }
-      #studio-redesign[data-theme="glass"] [data-glass-surface][data-lens-ready] {
-        backdrop-filter: var(--glass-lens) blur(2.5px) saturate(112%);
+      #studio-redesign[data-theme="glass"] .s-window[data-glass-surface="window"] {
+        --glass-tint: var(--glass-window-fill);
+        box-shadow: 0 12px 38px #101f2855;
       }
-      #studio-redesign[data-theme="glass"] [data-glass-surface]:hover { --light-strength: .76; }
-      #studio-redesign[data-theme="glass"] [data-glass-surface]:active { --light-strength: .94; }
-      #studio-redesign[data-theme="glass"] .s-window[data-glass-surface="window"] { --glass-tint: rgb(245 248 252 / 46%); box-shadow: var(--glass-rim); }
-      #studio-redesign[data-theme="glass"] .s-window[data-glass-surface="window"]:hover { --light-strength: .53; }
-      #studio-redesign[data-theme="glass"] .s-viewer-tools { --glass-tint: rgb(232 239 247 / 87%); }
-      #studio-redesign[data-theme="glass"] .s-modal {
-        --glass-tint: rgb(246 249 252 / 84%);
-      }
-      #studio-redesign[data-theme="glass"] .s-modal::backdrop { background: #263D542E; }
+      #studio-redesign[data-theme="glass"] .s-toast { --glass-tint: color-mix(in srgb, var(--canvas) 72%, var(--glass-dialog-fill)); }
+      #studio-redesign[data-theme="glass"] .s-viewer-tools { --glass-tint: var(--glass-controls-fill); }
+      #studio-redesign[data-theme="glass"] .s-modal::backdrop { background: var(--modal-scrim,#263D542E); }
     }
+    #studio-redesign[data-theme="glass"][data-dark-stage="true"] .s-fullscreen-surface :is(.s-viewer-head,.s-viewer-tools) {
+      color-scheme: dark;
+      --text: #F0F1F3;
+      --muted: #B4B5BA;
+      --button-face: #36383E;
+      --edge: #3E4046;
+      color: var(--text);
+    }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="false"] .s-fullscreen-surface .s-viewer-head { background: var(--glass-controls-fill); }
     #studio-redesign[data-theme="glass"] .s-fullscreen-surface .s-viewer { position: relative; }
     #studio-redesign[data-theme="glass"] .s-fullscreen-surface .s-stage { padding-bottom: 68px; }
     #studio-redesign[data-theme="glass"] .s-fullscreen-surface .s-viewer-tools {
-      position: absolute; inset: auto 12px 11px; padding-inline: 8px; border: 1px solid #A6B3C1; border-radius: 13px;
+      position: absolute; inset: auto 12px 11px; padding-inline: 8px; border: 1px solid var(--edge); border-radius: 13px;
     }
     #studio-redesign[data-theme="glass"] .s-fullscreen-surface .s-viewer { grid-template-rows: auto minmax(0,1fr); }
-    #studio-redesign[data-theme="glass"][data-reduce-glass="true"] [data-glass-surface] { background: var(--panel); backdrop-filter: none; }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="true"] {
+      --canvas: light-dark(#F6F3ED,#17181A);
+      --rail: light-dark(#ECE9E2,#1F2023);
+      --panel: light-dark(#FBF9F5,#28292D);
+      --button-face: light-dark(#FFFFFF,#36383E);
+      --raised: light-dark(#F3F0EA,#303137);
+      --edge: light-dark(#D4CFC5,#3E4046);
+      --text: light-dark(#262625,#F0F1F3);
+      --muted: light-dark(#57564F,#B4B5BA);
+    }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="true"] [data-glass-surface] { background: var(--canvas); backdrop-filter: none; }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="true"] .s-window[data-glass-surface="window"] { background: var(--canvas); backdrop-filter: none; box-shadow: none; }
     @media (prefers-reduced-motion: no-preference) {
       #studio-redesign[data-theme="glass"] [data-glass-surface] :is(.s-nav,.s-button) { transition: transform 140ms ease-out; }
       #studio-redesign[data-theme="glass"] [data-glass-surface] :is(.s-nav,.s-button):active { transform: scale(.97); }
@@ -396,9 +457,11 @@
       #studio-redesign .s-report-trend .s-button { min-height: 25px; padding-block: 3px; }
     }
   </style>
+  <!-- Preview photograph by Daniel Seßler, Unsplash: https://unsplash.com/photos/HlF4iSrytuY -->
+  <div class="s-preview-desktop" aria-hidden="true"></div>
   <div class="s-window" data-glass-surface="window">
     <header class="s-titlebar">
-      <div class="s-brand"><span class="s-mark"><i class="s-icon" data-lucide="monitor-smartphone" data-fallback="▣" aria-hidden="true"></i></span><strong>Mirror Studio</strong></div>
+      <div class="s-brand"><img class="s-mark" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJza3kiIHgyPSIuNjgiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjMThiOGVkIi8+PHN0b3Agb2Zmc2V0PSIuNTciIHN0b3AtY29sb3I9IiMwODdiYmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxMjQ4OTciLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iaWNlIiB4Mj0iLjM1IiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzhiY2VmZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPgo8cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iNjIiIGhlaWdodD0iNjIiIHJ4PSIxNSIgZmlsbD0idXJsKCNza3kpIi8+CjxwYXRoIGQ9Ik0zMSA0MUgxNVExMSA0MSAxMSAzN1YxOVExMSAxNSAxNSAxNUg0NFE0OCAxNSA0OCAxOVYyMU0yNiA0MlY0OE0yMCA0OEgzMSIgc3Ryb2tlPSJ1cmwoI2ljZSkiIHN0cm9rZS13aWR0aD0iNC41IiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPHJlY3QgeD0iMzYiIHk9IjI1IiB3aWR0aD0iMTkiIGhlaWdodD0iMjkiIHJ4PSI0LjUiIGZpbGw9IiNmZmYiLz4KPHJlY3QgeD0iNDAiIHk9IjI5IiB3aWR0aD0iMTEiIGhlaWdodD0iMTciIHJ4PSIxLjYiIGZpbGw9InVybCgjc2t5KSIvPgo8cGF0aCBkPSJNNDQgNTBINDciIHN0cm9rZT0iIzA4N2JiZiIgc3Ryb2tlLXdpZHRoPSIyLjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4="><strong>Mirror Studio</strong></div>
       <span class="s-demo"><span class="s-demo-prefix">交互原型 · </span>示例数据</span>
     </header>
     <div class="s-shell">
@@ -456,7 +519,7 @@
       const devices = {
         pixel: { name: 'Pixel 8', os: 'Android 15', link: 'USB', online: true, ddr: false, serial: 'DEMO-PX8' },
         lab: { name: 'Android 测试机', os: 'Android 12', link: 'Wi-Fi', online: true, ddr: true, serial: '192.168.50.12:5555' },
-        tablet: { name: '测试平板', os: 'Android 14', link: 'USB', online: false, ddr: false, serial: 'DEMO-TAB14' },
+        tablet: { unauthorized: true, name: '测试平板', os: 'Android 14', link: 'USB', online: false, ddr: false, serial: 'DEMO-TAB14' },
         pixelWifi: { name: 'Pixel 8', os: 'Android 15', link: 'Wi-Fi', online: true, ddr: false, serial: '192.168.50.28:5555' },
         pixel7: { name: 'Pixel 7a', os: 'Android 14', link: 'USB', online: true, ddr: false, serial: 'DEMO-PX7A' },
         galaxy: { name: 'Galaxy S24', os: 'Android 15', link: 'USB', online: true, ddr: false, serial: 'DEMO-GS24' },
@@ -484,10 +547,10 @@
         { name: '文件', package: 'com.google.android.documentsui' },
       ];
       const durationOptions = [[30,'30 秒'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟']];
-      const appearances = [['glass','液态玻璃','折射材质'],['light','暖灰','#F6F3ED'],['dark','石墨灰','#17181A']];
+      const appearances = [['glass','毛玻璃','高斯模糊'],['light','暖灰','#F6F3ED'],['dark','石墨灰','#17181A']];
       const releasedVersion = 'V2.1.0-2026.11.27';
       const state = {
-        page: 'mirror', device: 'pixel', theme: 'light', reduceGlass: false, preset: 'balanced', audio: true, autoScan: true,
+        page: 'mirror', device: 'pixel', theme: 'glass', glassTone: 'system', glassBlur: 40, glassAmount: 100, preset: 'balanced', audio: true, autoScan: true,
         mirror: new Map([
           ['pixel', { preset: 'balanced', audio: true, recording: false }],
           ['galaxy', { preset: 'demo', audio: true, recording: true }],
@@ -502,6 +565,7 @@
       };
       const fileDrafts = new Map();
       const device = () => devices[state.device];
+      const deviceStatus = entry => entry.online ? '在线' : entry.unauthorized ? '未授权' : '离线';
       const mirror = () => state.mirror.get(state.device);
       const appRows = () => (state.appRows[state.device] ??= apps.slice());
       const metricChoices = Object.entries(metrics).filter(([key]) => key !== 'fps').map(([key, row]) => [key,row[0]]);
@@ -515,12 +579,20 @@
       };
       const addTask = (title, detail, target = state.device) => state.tasks.unshift({ title, detail, device: devices[target].name, time: timestamp() });
       const switcher = (kind, choices, current) => '<div class="s-tabbar" role="group" aria-label="' + ({
-        perf: '性能检测视图', range: '趋势时间范围', files: '传输方向', apps: '应用工作区', tasks: '任务筛选'
+        perf: '性能检测视图', range: '趋势时间范围', files: '传输方向', apps: '应用工作区', tasks: '任务筛选', glassTone: '毛玻璃色调'
       })[kind] + '">' + choices.map(([value, label]) => '<button type="button" class="cursor-interaction" data-switch="' + kind + '" data-value="' + value + '" aria-pressed="' + (value === current) + '">' + label + '</button>').join('') + '</div>';
-      const storeView = () => window.openai?.setWidgetState?.({
-        modelContent: { page: state.page, device: state.device, performance: state.performance, metric: state.metric },
-        privateContent: { theme: state.theme, reduceGlass: state.reduceGlass },
-      })?.catch(() => {});
+      const appearanceKey = 'mirror-studio.prototype.appearance.v1';
+      function storeView() {
+        const privateContent = { theme: state.theme, glassTone: state.glassTone, glassBlur: state.glassBlur, glassAmount: state.glassAmount };
+        if (!window.openai?.setWidgetState) {
+          try { localStorage.setItem(appearanceKey, JSON.stringify(privateContent)); } catch {}
+          return;
+        }
+        window.openai.setWidgetState({
+          modelContent: { page: state.page, device: state.device, performance: state.performance, metric: state.metric },
+          privateContent,
+        })?.catch(() => {});
+      }
 
       function renderRail() {
         const entries = Object.values(devices);
@@ -528,8 +600,8 @@
         root.querySelector('#s-device-count').textContent = '设备 · ' + entries.length + ' 台';
         root.querySelector('#s-current-device-dot').classList.toggle('off',!current.online);
         root.querySelector('#s-current-device-name').textContent = current.name;
-        root.querySelector('#s-current-device-meta').textContent = current.link + ' · ' + (current.online ? '在线' : '离线');
-        root.querySelector('[data-action="device-picker"]').setAttribute('aria-label','切换设备，当前为 ' + current.name + '，' + current.link + '，' + (current.online ? '在线' : '离线'));
+        root.querySelector('#s-current-device-meta').textContent = current.link + ' · ' + (deviceStatus(current));
+        root.querySelector('[data-action="device-picker"]').setAttribute('aria-label','切换设备，当前为 ' + current.name + '，' + current.link + '，' + (deviceStatus(current)));
         root.querySelector('#s-task-count').textContent = runningTasks().length || '';
         for (const nav of root.querySelectorAll('[data-page]')) {
           if (nav.dataset.page === state.page) nav.setAttribute('aria-current', 'page');
@@ -559,11 +631,11 @@
       function mirrorViewport(session,online,expanded = false) {
         const stop = session && !expanded ? button('mirror',icon('square','■') + '停止镜像') : '';
         const stageContent = session ? deviceScreen() : '<div class="s-stage-empty">' +
-          icon(online ? 'monitor' : 'circle-off','▣') + '<strong>' + (online ? '镜像尚未启动' : '设备离线') + '</strong>' +
-          (online ? button('mirror',icon('play','▶') + '开始镜像','s-primary') : '<p>请选择在线设备，或重新连接当前设备。</p>') + '</div>';
+          icon(online ? 'monitor' : 'circle-off','▣') + '<strong>' + (online ? '镜像尚未启动' : '设备' + deviceStatus(device())) + '</strong>' +
+          (online ? button('mirror',icon('play','▶') + '开始镜像','s-primary') : device().unauthorized ? '<p>请在设备上允许调试，然后刷新设备列表。</p>' : '<p>请选择在线设备，或重新连接当前设备。</p>') + '</div>';
         const header = '<header class="s-viewer-head s-row s-between"><div class="s-inline"><h2>' +
           (expanded ? '全屏镜像' : '内嵌画面') + '</h2>' +
-          (session ? pill(session.recording ? '录制中' : '镜像中',session.recording ? 'warn' : 'ok') : pill(online ? '待启动' : '离线')) +
+          (session ? pill(session.recording ? '录制中' : '镜像中',session.recording ? 'warn' : 'ok') : pill(online ? '待启动' : deviceStatus(device()))) +
           '</div><div class="s-row"><span class="s-meta">' + esc(device().name) + '</span>' + stop + '</div></header>';
         const toolbar = session ? mirrorTools(session,expanded) : '';
         return '<section class="s-panel s-viewer" aria-label="内嵌画面">' + header + '<div class="s-stage">' + stageContent + '</div>' + toolbar + '</section>';
@@ -757,7 +829,7 @@
             '"><span class="s-metric-name">' + label + '</span><span class="s-metric-value">' + (value == null ? '—' : value.toFixed(1) + '<small> ' + unit + '</small>') +
             '</span><span class="s-meta">' + (key === 'ddr' && device().online && !device().ddr ? '系统未开放' : '30 秒均值 ' + formatMetric(recent.avg,key)) + '</span></button>';
         }).join('');
-        const header = panel('<div class="s-perf-session"><div><div class="s-row">' + pill(active ? '采集中' : device().online ? '待开始' : '设备离线',active ? 'ok' : '') +
+        const header = panel('<div class="s-perf-session"><div><div class="s-row">' + pill(active ? '采集中' : device().online ? '待开始' : '设备' + deviceStatus(device()),active ? 'ok' : '') +
           '<span class="s-mono">' + clock(elapsed) + ' / ' + clock(state.duration) + '</span></div><progress class="s-progress" value="' +
           elapsed + '" max="' + state.duration + '" aria-label="检测进度"></progress></div>' +
           field('复测场景',input('scenario',state.scenario,'如：列表连续滚动','maxlength="160"' + (disabled ? ' disabled' : ''))) +
@@ -909,7 +981,7 @@
         const pathLabel = sending ? '设备目标目录' : '设备文件或目录的绝对路径';
         const location = '<div class="s-transfer-path">' + field(pathLabel,'<span class="s-transfer-location">' +
           icon(sending ? 'folder' : 'folder-open','▱') + input(sending ? 'folder' : 'remote',path,sending ? '/sdcard/Download/' : '/sdcard/Download/demo.log') +
-          '</span>') + '<div class="s-transfer-device s-row">' + pill(target.online ? '在线' : '离线',target.online ? 'ok' : '') +
+          '</span>') + '<div class="s-transfer-device s-row">' + pill(deviceStatus(target),target.online ? 'ok' : '') +
           '<span class="s-meta s-safe-wrap">' + esc(target.name + ' · ' + target.link) + '</span></div></div>';
         const sendRows = queue.map((file,index) => '<tr><td><div class="s-transfer-name"><span class="s-file-glyph">' +
           icon(/\.(png|jpe?g|webp)$/i.test(file.name) ? 'image' : 'file-text','▤') + '</span><strong>' + esc(file.name) +
@@ -947,7 +1019,7 @@
       }
 
       function appsPage() {
-        if (!device().online) return empty('设备离线','连接在线设备后查看应用和界面测试。');
+        if (!device().online) return empty('设备' + deviceStatus(device()),'连接在线设备后查看应用和界面测试。');
         if (state.appsView === 'list') return panel('<div class="s-card-head s-row s-between"><h2>设备应用</h2>' +
           button('install','安装示例 APK','s-primary') + '</div><div class="s-form">' +
           field('搜索应用',input('appQuery',state.appQuery,'输入应用名称或包名')) + '<div id="s-app-list"></div></div>');
@@ -1012,6 +1084,27 @@
           (rows ? '' : '<p class="s-task-empty">暂无任务。</p>') + '</section>';
       }
 
+      let updateTimer;
+      let downloadPercent = 0;
+
+      function updateControls() {
+        if (!state.update) return '';
+        if (state.update === 'checking') return '<p role="status">正在检查更新…</p>';
+        if (state.update === 'done') return '<p role="status">演示完成 · 已确认安装</p>';
+        const downloading = state.update === 'downloading';
+        const ready = state.update === 'ready';
+        const action = downloading ? button('cancel-update','取消下载')
+          : ready ? button('install-update','立即安装','s-primary')
+          : button('download-update',state.update === 'cancelled' ? '重新下载' : '下载更新','s-primary');
+        return '<div class="s-settings-row"><div><strong>发现新版本 · 示例</strong>' +
+          '<p class="s-meta s-mono">V2.1.1-2026.12.07 · Windows x64</p>' +
+          '<details><summary>版本说明</summary><p class="s-meta">示例版本 · 优化多设备切换、镜像全屏和文件传输。</p></details>' +
+          (downloading ? '<progress class="s-progress" max="100" value="' + downloadPercent + '" aria-label="下载进度"></progress>' : '') +
+          '<p class="s-meta" role="status">' + (downloading ? '正在下载 ' + downloadPercent + '%' :
+            ready ? '下载完成，校验通过' : state.update === 'cancelled' ? '下载已取消' : '可下载更新') +
+          '</p></div>' + action + '</div>';
+      }
+
       function settingsPage() {
         const appearance = '<fieldset class="s-appearance"><legend class="s-caption">外观</legend><div class="s-appearance-options">' +
           appearances.map(([key,label,description]) =>
@@ -1019,8 +1112,9 @@
             '" aria-hidden="true"><span></span><span></span><span></span></span><input type="radio" name="studio-theme" data-field="theme" data-value="' + key +
             '" value="' + key + '"' + (key === state.theme ? ' checked' : '') + '><span class="s-theme-option-text"><strong>' + label + '</strong><small class="s-meta s-mono">' + description +
             '</small></span></label>').join('') + '</div></fieldset>' + (state.theme === 'glass'
-              ? '<label class="s-settings-row"><span>减少透明度</span><input type="checkbox" data-field="reduceGlass"' +
-                (state.reduceGlass ? ' checked' : '') + '></label>' : '');
+              ? '<div class="s-settings-row"><span>毛玻璃色调</span>' +
+                switcher('glassTone',[['system','跟随系统'],['light','亮色'],['dark','深色']],state.glassTone) +
+                '</div><label class="s-settings-row"><span>模糊度<small class="s-meta" style="display:block">0 表示不模糊</small></span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃模糊度" data-field="glassBlur" min="0" max="40" step="1" style="width:180px;touch-action:pan-y" value="' + state.glassBlur + '"><output style="width:46px;text-align:right">' + state.glassBlur + ' px</output></span></label><label class="s-settings-row"><span>透明度</span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃透明度" data-field="glassAmount" min="0" max="100" step="any" style="width:180px;touch-action:pan-y" value="' + state.glassAmount + '"><output style="width:46px;text-align:right">' + state.glassAmount + '%</output></span></label>' : '');
         const preferences = '<section><h2>设备与镜像</h2>' +
           '<label class="s-settings-row"><span>自动刷新设备</span><input type="checkbox" data-field="autoScan"' + (state.autoScan ? ' checked' : '') + '></label>' +
           '<label class="s-settings-row"><span>默认镜像预设</span>' +
@@ -1032,109 +1126,18 @@
             ['在线设备',Object.values(devices).filter((entry) => entry.online).length + ' 台']]) + '</div>' : '';
         const system = '<section><h2>系统维护</h2><div class="s-settings-row"><span>设备连接与镜像工具</span>' + button('diagnostics','运行诊断') +
           '</div>' + diagnosticResult + '<div class="s-settings-row"><div><span>正式发行版</span><p class="s-meta s-mono">' + releasedVersion + ' · Windows x64</p></div>' +
-          button('check-update','检查更新') + '</div>' +
-          (state.update ? '<p class="s-note" role="status">示例结果 · 当前已是最新版本。</p>' : '') + '</section>';
+          button('check-update','检查更新','',['checking','downloading'].includes(state.update) ? 'disabled' : '') +
+          '</div>' + updateControls() + '</section>';
         return '<div class="s-panel s-settings-sheet">' + '<section>' + appearance + '</section>' + preferences + system + '</div>';
       }
 
-      const lensNamespace = 'http://www.w3.org/2000/svg';
-      const lensDefinitions = new Map();
-      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-      const lensObserver = new ResizeObserver((entries) => {
-        if (state.theme !== 'glass') return;
-        for (const { target } of entries) {
-          const bounds = target.getBoundingClientRect();
-          if (bounds.width < 2 || bounds.height < 2) continue;
-          setGlassLens(target,Math.round(bounds.width),Math.round(bounds.height));
-        }
+      const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+      const resolvedTone = () => state.glassTone === 'system' ? (systemDark.matches ? 'dark' : 'light') : state.glassTone;
+      systemDark.addEventListener('change', () => {
+        if (state.glassTone !== 'system') return;
+        root.dataset.glassTone = resolvedTone();
+        applyGlassAmount();
       });
-
-      function lensElement(name,attributes) {
-        const element = document.createElementNS(lensNamespace,name);
-        for (const [key,value] of Object.entries(attributes)) element.setAttribute(key,value);
-        return element;
-      }
-
-      function glassEdgeMap(width,height,radius) {
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.min(160,width);
-        canvas.height = Math.min(160,height);
-        const context = canvas.getContext('2d');
-        if (!context) return null;
-        const map = context.createImageData(canvas.width,canvas.height);
-        const halfWidth = width / 2;
-        const halfHeight = height / 2;
-        const bevel = Math.min(14,halfHeight / 2,halfWidth / 2);
-        for (let row = 0; row < canvas.height; row++) {
-          const y = (row + .5) * height / canvas.height - halfHeight;
-          for (let column = 0; column < canvas.width; column++) {
-            const x = (column + .5) * width / canvas.width - halfWidth;
-            const dx = Math.abs(x) - halfWidth + radius;
-            const dy = Math.abs(y) - halfHeight + radius;
-            const cornerX = Math.max(dx,0);
-            const cornerY = Math.max(dy,0);
-            const cornerLength = Math.hypot(cornerX,cornerY);
-            const distance = cornerLength + Math.min(Math.max(dx,dy),0) - radius;
-            const band = Math.max(0,1 - Math.abs(distance) / bevel);
-            const bend = 124 * band * band;
-            const normalX = cornerLength ? cornerX / cornerLength : Number(dx >= dy);
-            const normalY = cornerLength ? cornerY / cornerLength : Number(dy > dx);
-            const index = (row * canvas.width + column) * 4;
-            map.data[index] = 128 - bend * normalX * Math.sign(x);
-            map.data[index + 1] = 128 - bend * normalY * Math.sign(y);
-            map.data[index + 2] = 128;
-            map.data[index + 3] = 255;
-          }
-        }
-        context.putImageData(map,0,0);
-        return canvas.toDataURL();
-      }
-
-      function setGlassLens(target,width,height) {
-        const type = target.dataset.glassSurface;
-        let definition = lensDefinitions.get(type);
-        if (!definition) {
-          const identifier = 'mirror-studio-lens-' + type;
-          const holder = lensElement('svg',{ width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute' });
-          const filter = lensElement('filter',{ id: identifier, 'color-interpolation-filters': 'sRGB' });
-          const map = lensElement('feImage',{ x: '0', y: '0', preserveAspectRatio: 'none', result: 'edges' });
-          filter.append(map,lensElement('feDisplacementMap',{
-            in: 'SourceGraphic', in2: 'edges', scale: '18', xChannelSelector: 'R', yChannelSelector: 'G',
-          }));
-          holder.append(filter);
-          root.append(holder);
-          definition = { identifier,map,size: '' };
-          lensDefinitions.set(type,definition);
-        }
-        const radius = Math.min(parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0,width / 2,height / 2);
-        const size = width + ':' + height + ':' + radius;
-        if (definition.size !== size) {
-          const edgeMap = glassEdgeMap(width,height,radius);
-          if (!edgeMap) return;
-          definition.map.setAttribute('width',width);
-          definition.map.setAttribute('height',height);
-          definition.map.setAttribute('href',edgeMap);
-          definition.size = size;
-        }
-        target.style.setProperty('--glass-lens','url(#' + definition.identifier + ')');
-        target.dataset.lensReady = '';
-      }
-
-      function observeGlassSurfaces() {
-        lensObserver.disconnect();
-        if (state.theme !== 'glass' || state.reduceGlass || !CSS.supports('backdrop-filter','url(#mirror-studio-lens-window)')) return;
-        for (const surface of root.querySelectorAll('[data-glass-surface]')) lensObserver.observe(surface);
-      }
-
-      root.addEventListener('pointermove',(event) => {
-        if (state.theme !== 'glass' || state.reduceGlass || reducedMotion.matches) return;
-        const surface = event.target.closest('[data-glass-surface]');
-        if (!surface) return;
-        const bounds = surface.getBoundingClientRect();
-        surface.style.setProperty('--light-x',100 * (event.clientX - bounds.left) / bounds.width + '%');
-        surface.style.setProperty('--light-y',100 * (event.clientY - bounds.top) / bounds.height + '%');
-      });
-
       function render() {
         const focused = document.activeElement;
         const viewKey = [state.page,
@@ -1150,7 +1153,8 @@
         const focusSelector = focusAttrs.filter((key) => focused?.dataset?.[key] != null)
           .map((key) => '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]').join('');
         root.dataset.theme = state.theme;
-        root.dataset.reduceGlass = String(state.reduceGlass);
+        root.dataset.glassTone = resolvedTone();
+        applyGlassAmount();
         renderRail();
         const view = { mirror: mirrorPage, performance: () => state.performance === 'live' ? livePage() : reportPage(),
           files: filesPage, apps: appsPage, shell: shellPage, tasks: tasksPage, settings: settingsPage };
@@ -1160,7 +1164,6 @@
           fullscreenSurface.innerHTML = mirrorViewport(mirror(),device().online,true) +
             '<p class="s-fullscreen-notice" role="status"' + (state.message ? '' : ' hidden') + '>' + esc(state.message) + '</p>';
         }
-        observeGlassSurfaces();
         if (state.page === 'apps' && state.appsView === 'list' && device().online) appList();
         if (state.page === 'performance') {
           if (main.querySelector('[data-sample-value]')) inspect(state.sample);
@@ -1200,15 +1203,16 @@
         const search = query.trim().toLowerCase();
         const tokens = search ? search.split(/\s+/) : [];
         const entries = Object.entries(devices);
+        const unauthorized = entries.filter(([, entry]) => deviceStatus(entry) === '未授权').length;
         const online = entries.filter(([, entry]) => entry.online).length;
         const visible = entries.filter(([, entry]) => {
-          const name = [entry.name,entry.serial,entry.link,entry.os,entry.online ? '在线' : '离线'].join(' ').toLowerCase();
+          const name = [entry.name,entry.serial,entry.link,entry.os,deviceStatus(entry)].join(' ').toLowerCase();
           return tokens.every((token) => name.includes(token));
         });
         const deviceList = modal.querySelector('[data-device-list]');
         const summary = modal.querySelector('[data-device-summary]');
         summary.textContent = search ? '匹配 ' + visible.length + ' / ' + entries.length + ' 台设备'
-          : entries.length + ' 台设备 · ' + online + ' 台在线 · ' + (entries.length - online) + ' 台离线';
+          : entries.length + ' 台设备 · ' + online + ' 台在线 · ' + unauthorized + ' 台未授权 · ' + (entries.length - online - unauthorized) + ' 台离线';
         if (!visible.length) {
           deviceList.innerHTML = '<p class="s-empty">没有匹配的设备。</p>';
           return;
@@ -1226,7 +1230,8 @@
         const group = (title,list) => list.length ? '<section class="s-device-group" aria-label="' + title + '"><h3 class="s-caption">' +
           title + ' · ' + list.length + '</h3>' + list.map(row).join('') + '</section>' : '';
         deviceList.innerHTML = group('在线',visible.filter(([, entry]) => entry.online)) +
-          group('离线',visible.filter(([, entry]) => !entry.online));
+          group('未授权',visible.filter(([, entry]) => deviceStatus(entry) === '未授权')) +
+          group('离线',visible.filter(([, entry]) => deviceStatus(entry) === '离线'));
         deviceList.scrollTop = 0;
       }
 
@@ -1244,17 +1249,26 @@
         openDialog('添加无线设备',
           field('连接方式',select('connectMode',[['direct','通过地址连接'],['pair','使用配对码']],state.connectMode)) +
           field('设备地址',input('address','','192.168.1.42:5555','maxlength="100"')) +
-          (pair ? field('配对码',input('pairCode','','6 位数字','inputmode="numeric" maxlength="6" autocomplete="off"')) : '') +
+          (pair ? field('配对地址',input('pairAddress','','IP:配对端口','maxlength="100"')) + field('配对码',input('pairCode','','6 位数字','inputmode="numeric" maxlength="6" autocomplete="off"')) : '') +
           '<p class="s-note">USB 设备在授权调试后可通过重新扫描出现。</p>','accept-connect',pair ? '配对并连接' : '连接');
       }
 
       function connect() {
         const address = modal.querySelector('[data-field="address"]').value.trim();
+        const pairing = modal.querySelector('[data-field="pairAddress"]')?.value.trim();
         const pairCode = modal.querySelector('[data-field="pairCode"]')?.value.trim();
         const port = Number(address.match(/:(\d+)$/)?.[1]);
         const validAddress = /^(?:[a-z\d.-]+|\[[\da-f:]+\]):\d+$/i.test(address) && port >= 1 && port <= 65535;
         const error = modal.querySelector('[data-dialog-error]');
         if (!validAddress) { error.textContent = '请输入设备地址与端口。'; return; }
+        if (state.connectMode === 'pair') {
+          const pairPort = Number(pairing.match(/:(\d+)$/)?.[1]);
+          if (pairing.slice(0,pairing.lastIndexOf(':')).toLowerCase() !== address.slice(0,address.lastIndexOf(':')).toLowerCase()
+              || !(pairPort >= 1 && pairPort <= 65535) || pairPort === port) {
+            error.textContent = '请填写同一设备的连接端口和配对端口，两者应不同。';
+            return;
+          }
+        }
         if (state.connectMode === 'pair' && !/^\d{6}$/.test(pairCode)) { error.textContent = '请输入 6 位配对码。'; return; }
         let key = Object.keys(devices).find((id) => devices[id].serial === address);
         if (!key) {
@@ -1322,7 +1336,21 @@
           connect: connectDialog,
           'close-modal': () => modal.close(),
           'accept-connect': connect,
-          'device-info': () => openDialog('设备详情',details([['设备',device().name],['Android',device().os],['连接方式',device().link],['序列号',device().serial],['状态',device().online ? '在线' : '离线']])),
+          'device-info': () => openDialog('设备详情',details([['设备',device().name],['Android',device().os],['连接方式',device().link],['序列号',device().serial],['状态',deviceStatus(device())]]) + (device().online && device().link === 'Wi-Fi'
+            ? button('disconnect-device','断开连接','s-danger')
+            : device().link === 'USB' ? '<p class="s-note">拔下 USB 数据线即可断开设备。</p>' : '')),
+          'disconnect-device': () => openDialog('确认断开设备',
+            '<p>断开 ' + esc(device().name) + ' 的无线连接？当前镜像和传输可能中断。</p>',
+            'confirm-disconnect','断开连接'),
+          'confirm-disconnect': () => {
+            if (device().link !== 'Wi-Fi') return;
+            if (state.session && state.session.device === state.device) finishCapture('设备断开');
+            state.mirror.delete(state.device);
+            device().online = false;
+            modal.close();
+            notify('已断开 ' + device().name);
+            render();
+          },
           mirror: () => toggleMirror(state.device),
           record: () => {
             if (!profile) return;
@@ -1403,7 +1431,31 @@
             if (state.page === 'performance') state.performance = 'live';
           },
           diagnostics: () => { state.diagnostics = true; },
-          'check-update': () => { state.update = true; },
+          'check-update': () => {
+            state.update = 'checking';
+            updateTimer = setTimeout(() => {
+              state.update = 'available';
+              if (state.page === 'settings') render();
+            },650);
+          },
+          'download-update': () => {
+            state.update = 'downloading';
+            downloadPercent = 0;
+            updateTimer = setInterval(() => {
+              downloadPercent += 5;
+              if (downloadPercent >= 100) {
+                clearInterval(updateTimer);
+                state.update = 'ready';
+              }
+              if (state.page === 'settings') render();
+            },300);
+          },
+          'cancel-update': () => {
+            clearInterval(updateTimer);
+            state.update = 'cancelled';
+          },
+          'install-update': () => openDialog('安装更新','<p>演示安装确认流程，实际安装时将退出 Mirror Studio。</p>','confirm-update','确认安装'),
+          'confirm-update': () => { modal.close(); state.update = 'done'; },
         };
         if (!actions[data.action]) return;
         if (data.action === 'uninstall') modal.dataset.package = data.package;
@@ -1425,7 +1477,7 @@
           setDevice(data.device);
           modal.close();
         } else if (data.switch) {
-          const key = { perf: 'performance', range: 'range', files: 'filesView', apps: 'appsView', tasks: 'taskFilter' }[data.switch];
+          const key = { perf: 'performance', range: 'range', files: 'filesView', apps: 'appsView', tasks: 'taskFilter', glassTone: 'glassTone' }[data.switch];
           if (data.switch === 'files' && state.filesView !== data.value) state.message = '';
           state[key] = data.value;
           if (['perf','range'].includes(data.switch)) state.sample = null;
@@ -1437,7 +1489,30 @@
         storeView();
       });
 
+      let glassFrame = 0;
+      function applyGlassAmount() {
+        glassFrame = 0;
+        root.style.setProperty('--glass-filter', state.glassBlur ? 'blur(' + state.glassBlur + 'px)' : 'none');
+        root.dataset.reduceGlass = String(state.glassAmount === 0);
+        root.dataset.darkStage = String(state.glassAmount >= 65);
+        root.style.setProperty('--glass-alpha', String(1 - state.glassAmount / 100));
+        const scrim = resolvedTone() === 'dark' ? '23 24 26' : '246 243 237';
+        root.style.setProperty('--modal-scrim', state.glassAmount > 50
+          ? 'rgb(' + scrim + ' / ' + (state.glassAmount - 50) * 4.6 / 255 + ')' : '#263D542E');
+      }
       root.addEventListener('input',(event) => {
+        if (event.target.dataset.field === 'glassBlur') {
+          state.glassBlur = event.target.valueAsNumber;
+          event.target.nextElementSibling.textContent = state.glassBlur + ' px';
+          if (!glassFrame) glassFrame = requestAnimationFrame(applyGlassAmount);
+          return;
+        }
+        if (event.target.dataset.field === 'glassAmount') {
+          state.glassAmount = Math.round(event.target.valueAsNumber);
+          event.target.nextElementSibling.textContent = state.glassAmount + '%';
+          if (!glassFrame) glassFrame = requestAnimationFrame(applyGlassAmount);
+          return;
+        }
         const element = event.target;
         if (element.hasAttribute('data-device-query')) {
           renderDeviceChoices(element.value);
@@ -1465,9 +1540,9 @@
       root.addEventListener('change',(event) => {
         const element = event.target;
         const key = element.dataset.field;
+        if (key === 'glassAmount' || key === 'glassBlur') { storeView(); return; }
         if (key === 'file-picker') { queueFiles(element.files); return; }
         if (['audio','autoScan'].includes(key)) { state[key] = element.checked; return; }
-        if (key === 'reduceGlass') { state.reduceGlass = element.checked; render(); storeView(); return; }
         if (key === 'duration') state.duration = Number(element.value);
         else if (key === 'history') state.command = element.value;
         else if (key === 'connectMode') { state.connectMode = element.value; connectDialog(); return; }
@@ -1529,9 +1604,15 @@
         if (selection && Object.hasOwn(metrics,selection.metric)) state.metric = selection.metric;
         if (['live','report'].includes(selection?.performance)) state.performance = selection.performance;
         if (appearances.some(([key]) => key === theme)) state.theme = theme;
-        if (typeof saved?.privateContent?.reduceGlass === 'boolean') state.reduceGlass = saved.privateContent.reduceGlass;
+        if (['system','light','dark'].includes(saved?.privateContent?.glassTone)) state.glassTone = saved?.privateContent?.glassTone;
+        if (Number.isFinite(saved?.privateContent?.glassBlur)) state.glassBlur = Math.max(0, Math.min(40, saved.privateContent.glassBlur));
+        if (Number.isFinite(saved?.privateContent?.glassAmount)) state.glassAmount = Math.max(0, Math.min(100, saved.privateContent.glassAmount));
+        if (saved?.privateContent?.reduceGlass === true) state.glassAmount = 0;
       }
 
+      if (!window.openai?.setWidgetState) {
+        try { restore({privateContent: JSON.parse(localStorage.getItem(appearanceKey))}); } catch {}
+      }
       restore(window.openai?.widgetState);
       window.addEventListener('openai:set_globals',(event) => {
         restore(event.detail?.globals?.widgetState);

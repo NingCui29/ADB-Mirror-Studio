@@ -86,6 +86,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _isUpdateDownloading;
     private double _updateDownloadProgress;
     private AppUpdateInfo? _availableUpdate;
+    private string _remoteSendDirectory = "/sdcard/Download/";
     private string _remoteFilePath = "/sdcard/Download/";
     private string _localDownloadDirectory = string.Empty;
     private string? _selectedDeviceSerial;
@@ -93,9 +94,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _packageNameInput = string.Empty;
     private string _shellCommand = string.Empty;
     private int _shellHistoryIndex = -1;
+    private readonly Dictionary<string, string> _shellOutputs = new(StringComparer.Ordinal);
     private long _shellHistoryRevision;
     private string _shellHistoryDraft = string.Empty;
-    private string _shellOutput = "尚未执行设备命令。";
+    private const string EmptyShellOutput = "尚未执行设备命令。";
+    private string _shellOutput = EmptyShellOutput;
     private bool _isShellCommandRunning;
     private AppSettings _settings = AppSettings.Default;
 
@@ -137,6 +140,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(IsIdle));
                 OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
                 OnPropertyChanged(nameof(CanUseSelectedDevice));
+                OnPropertyChanged(nameof(CanPullRemoteFile));
                 OnPropertyChanged(nameof(CanStartSelectedMirror));
                 OnPropertyChanged(nameof(CanStopSelectedMirror));
                 OnPropertyChanged(nameof(CanInstallApk));
@@ -239,6 +243,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_settingTransferFiles) TransferQueue.Clear();
             OnPropertyChanged(nameof(CanPushFiles));
             OnPropertyChanged(nameof(HasNoTransferTasks));
+            OnPropertyChanged(nameof(TransferQueueSummary));
+            OnPropertyChanged(nameof(PushFilesLabel));
         }
     }
 
@@ -273,19 +279,40 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool HasNoDevices => Devices.Count == 0;
     public bool HasNoSessions => Sessions.Count == 0;
     public bool HasNoTransferTasks => TransferQueue.Count == 0;
+    public string TransferQueueSummary => $"{TransferQueue.Count} 个文件 · {TransferItemViewModel.FormatSize(TransferQueue.Sum(item => item.SizeBytes))}";
+    public string PushFilesLabel => HasNoTransferTasks ? "发送文件" : $"发送 {TransferQueue.Count} 个文件";
+    public bool IsFileUploadRunning => IsTransferRunning && !IsDeviceFileDownloadRunning;
     public bool HasNoRecordings => Recordings.Count == 0;
     public string Theme => _settings.Theme;
+    public bool FollowGlassSystem => Theme == "GlassSystem" || (Theme is "Dark" or "Light" && _settings.FollowGlassSystem);
+    public int GlassBlur => Math.Clamp(_settings.GlassBlur, 0, 40);
+    public async Task SetGlassBlurAsync(int value)
+    {
+        value = Math.Clamp(value, 0, 40);
+        if (_disposed || GlassBlur == value) return;
+        _settings = _settings with { GlassBlur = value };
+        await UpdateSettingsSafelyAsync(settings => settings with { GlassBlur = value });
+    }
+
+    public bool PreferDarkGlass => Theme == "GlassDark" || (Theme != "Glass" && _settings.PreferDarkGlass);
     public bool AutoRefresh => _settings.AutoRefresh;
     public bool PerformanceMonitoringEnabled => _settings.PerformanceMonitoringEnabled;
     public bool HasRememberedEndpoints => RememberedEndpoints.Count > 0;
     public bool FirstRunCompleted => _settings.FirstRunCompleted;
     public string AppVersion => AppVersionInfo.DisplayVersion;
+    public string AppReleaseLabel => $"{AppVersion} · Windows x64";
+    public bool IsDiagnosing => _diagnosticsRunning;
+    public bool HasDiagnostics => Diagnostics.Count > 0;
+    public bool HasUpdateStatus => UpdateStatusText != "尚未检查更新";
     public string DataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AdbMirrorStudio");
     public string UpdateStatusText
     {
         get => _updateStatusText;
-        private set => SetField(ref _updateStatusText, value);
+        private set
+        {
+            if (SetField(ref _updateStatusText, value)) OnPropertyChanged(nameof(HasUpdateStatus));
+        }
     }
     public bool UpdateAvailable
     {
@@ -300,6 +327,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
     public bool CanDownloadAndInstallUpdate =>
         UpdateAvailable && _availableUpdate?.Installer is not null && !IsBusy && !IsUpdateDownloading;
+    public string UpdateReleaseNotes => _availableUpdate?.ReleaseNotes?.Trim() ?? string.Empty;
+    public bool HasUpdateReleaseNotes => UpdateAvailable && UpdateReleaseNotes.Length > 0;
     public string LatestUpdateVersion => _availableUpdate?.LatestVersion ?? string.Empty;
     public AppUpdateInfo? AvailableUpdate => _availableUpdate;
     public bool IsUpdateDownloading
@@ -316,8 +345,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
     private int _embeddedMirrorCount;
 
-    internal void SetEmbeddedMirrorCount(int count)
+    private HashSet<string> _embeddedTargets = new(StringComparer.Ordinal);
+
+    internal void SetEmbeddedTargets(IEnumerable<string> targets)
     {
+        _embeddedTargets = targets.ToHashSet(StringComparer.Ordinal);
+        var count = _embeddedTargets.Count;
         if (SetField(ref _embeddedMirrorCount, count)) NotifyTasksState();
     }
 
@@ -326,7 +359,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         get
         {
             var count = Sessions.Count + _embeddedMirrorCount;
-            if (IsTransferRunning) count++;
+            count += ScreenDropBatches.Count(batch => batch.IsActive);
+            count += TransferQueue.Count(item => item.IsActive);
+            if (LatestDownload is { Active: true }) count++;
+            if (IsPerformanceTestRunning) count++;
             if (IsUpdateDownloading) count++;
             if (IsShellCommandRunning) count++;
             return count;
@@ -346,16 +382,34 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _updateDownloadProgress;
         private set => SetField(ref _updateDownloadProgress, value);
     }
+    public string RemoteSendDirectory
+    {
+        get => _remoteSendDirectory;
+        set
+        {
+            if (SetField(ref _remoteSendDirectory, value)) OnPropertyChanged(nameof(CanPushFiles));
+        }
+    }
     public string RemoteFilePath
     {
         get => _remoteFilePath;
         set
         {
-            if (SetField(ref _remoteFilePath, value)) OnPropertyChanged(nameof(RemoteFileName));
+            if (!SetField(ref _remoteFilePath, value)) return;
+            OnPropertyChanged(nameof(RemoteFileName));
+            OnPropertyChanged(nameof(RemoteFilePathPreview));
+            OnPropertyChanged(nameof(CanPullRemoteFile));
         }
     }
-    public string RemoteFileName => RemoteFilePath.Trim().TrimEnd('/').Split('/').LastOrDefault() is { Length: > 0 } name
-        ? name : "尚未填写路径";
+    public string RemoteFilePathPreview => IsAbsoluteDevicePath(RemoteFilePath) ? RemoteFilePath.Trim() : "—";
+    public string RemoteFileName => IsAbsoluteDevicePath(RemoteFilePath)
+        ? RemoteFilePath.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "/"
+        : "等待设备路径";
+
+    private static bool IsAbsoluteDevicePath(string path) =>
+        path.TrimStart().StartsWith('/') && !path.Any(char.IsControl);
+
+    internal List<DeviceDownloadTask> DownloadHistory { get; } = [];
     public DeviceDownloadTask? LatestDownload { get; private set; }
     public string LocalDownloadDirectory
     {
@@ -368,7 +422,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (_applyingDeviceSnapshot) return;
+            var previousSerial = _selectedDeviceSerial;
             if (!SetField(ref _selectedDeviceSerial, value)) return;
+            RecordingPath = string.Empty;
+            if (previousSerial is not null)
+            {
+                _shellOutputs[previousSerial] = ShellOutput;
+            }
+            ShellCommand = string.Empty;
+            ShellOutput = value is null ? EmptyShellOutput : _shellOutputs.GetValueOrDefault(value, EmptyShellOutput);
+            NotifyShellHistory();
             _ = StopPerformanceTestAsync(value is null ? "目标设备已离线或取消选择" : "切换目标设备");
             PerformanceTestSamples.Clear();
             OnPropertyChanged(nameof(PerformanceTestSamples));
@@ -380,10 +443,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             InstalledApps.Clear();
             SelectedAppPackage = null;
             OnPropertyChanged(nameof(SelectedDeviceLabel));
+            OnPropertyChanged(nameof(IsSelectedDeviceOnline));
+            OnPropertyChanged(nameof(SelectedTransferDevice));
             OnPropertyChanged(nameof(SelectedDeviceShortLabel));
             OnPropertyChanged(nameof(SelectedDeviceContext));
+            OnPropertyChanged(nameof(HeaderDevice));
+            OnPropertyChanged(nameof(HeaderContext));
             OnPropertyChanged(nameof(HasSelectedDevice));
             OnPropertyChanged(nameof(CanUseSelectedDevice));
+            OnPropertyChanged(nameof(CanPullRemoteFile));
             NotifySelectedMirrorState();
             OnPropertyChanged(nameof(CanInstallApk));
             OnPropertyChanged(nameof(CanPushFiles));
@@ -391,6 +459,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
     public string SelectedDeviceLabel => GetDeviceLabel(SelectedDeviceSerial);
+    public bool IsSelectedDeviceOnline => SelectedMirrorTargetReady;
+    public string SelectedTransferDevice => Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial) is { } device
+        ? $"{device.DisplayName} · {device.ConnectionLabel}"
+        : "未选择设备";
+    private readonly Dictionary<string, string> _androidVersions = new(StringComparer.Ordinal);
+    public DeviceCardViewModel? HeaderDevice => Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial);
+    public string HeaderContext
+    {
+        get
+        {
+            if (HeaderDevice is not { } device) return SelectedDeviceContext;
+            var system = _androidVersions.TryGetValue(device.Serial, out var version) ? $"Android {version} / " : string.Empty;
+            var serial = SelectedDeviceShortLabel == device.Serial ? string.Empty : $"  {device.Serial}";
+            var state = device.IsOnline ? string.Empty : $" · {device.StateLabel}";
+            return $"{SelectedDeviceShortLabel} · {system}{device.ConnectionLabel}{state}{serial}";
+        }
+    }
+
     public string SelectedDeviceShortLabel =>
         Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial) is { Model.Length: > 0 } device ? device.Model : SelectedDeviceLabel;
     public string SelectedDeviceContext => Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial) is { } selectedDevice
@@ -555,6 +641,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         string.Equals(device.Serial, SelectedDeviceSerial, StringComparison.Ordinal))?.IsMirroring == true;
     private bool SelectedMirrorTargetReady => Devices.FirstOrDefault(device =>
         string.Equals(device.Serial, SelectedDeviceSerial, StringComparison.Ordinal))?.State == DeviceState.Online;
+    public string StandaloneActionText => SelectedDeviceIsMirroring ? "停止独立窗口" : "启动独立窗口";
     public string SelectedMirrorActionText => SelectedDeviceIsMirroring ? "停止镜像" : "开始镜像";
     public string SelectedMirrorStatusText => !SelectedMirrorTargetReady ? "等待连接设备"
         : SelectedDeviceIsMirroring ? "镜像运行中" : "设备已就绪";
@@ -569,8 +656,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool CanStartSelectedMirror => CanUseSelectedDevice && !SelectedDeviceIsMirroring;
     public bool CanStopSelectedMirror => CanUseSelectedDevice && SelectedDeviceIsMirroring;
     public bool CanInstallApk => CanUseSelectedDevice && File.Exists(ApkFilePath);
-    public bool CanPushFiles => CanUseSelectedDevice
+    public bool CanPushFiles => CanUseSelectedDevice && !IsTransferRunning && IsAbsoluteDevicePath(RemoteSendDirectory)
         && (TransferQueue.Count > 0 || File.Exists(TransferFilePath));
+    public bool CanPullRemoteFile => CanUseSelectedDevice && !IsTransferRunning && IsAbsoluteDevicePath(RemoteFilePath);
     public bool CanRunSelectedAppAction => CanUseSelectedDevice
         && !string.IsNullOrWhiteSpace(SelectedAppPackage);
     public bool CanArrangeMirrorWindows => IsIdle && Sessions.Count > 1;
@@ -624,6 +712,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(CanStartPerformanceTest));
         OnPropertyChanged(nameof(SelectedDeviceIsMirroring));
+        OnPropertyChanged(nameof(StandaloneActionText));
         OnPropertyChanged(nameof(SelectedMirrorActionText));
         OnPropertyChanged(nameof(SelectedMirrorStatusText));
         OnPropertyChanged(nameof(SelectedMirrorHeadline));
@@ -645,6 +734,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _packageNameInput;
         set => SetField(ref _packageNameInput, value);
     }
+    public bool CanRunShellCommand => CanUseSelectedDevice && !IsShellCommandRunning && !string.IsNullOrWhiteSpace(ShellCommand);
     public string ShellCommand
     {
         get => _shellCommand;
@@ -655,7 +745,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             SetField(ref _shellCommand, value);
         }
     }
-    public IReadOnlyList<string> ShellCommandHistory => _settings.ShellCommandHistory;
+    public IReadOnlyList<string> ShellCommandHistory => HistoryFor(_settings, SelectedDeviceSerial);
+    public bool HasAnyShellHistory => _settings.ShellCommandHistory.Length > 0 ||
+        _settings.ShellHistoryByDevice?.Values.Any(commands => commands is { Length: > 0 }) == true;
     public bool HasShellCommandHistory => ShellCommandHistory.Count > 0;
 
     public string ShellOutput
@@ -663,6 +755,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _shellOutput;
         private set => SetField(ref _shellOutput, value);
     }
+    internal string? ShellTargetSerial { get; private set; }
     public bool IsShellCommandRunning
     {
         get => _isShellCommandRunning;
@@ -733,7 +826,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings = NormalizeRememberedSettings(loadedSettings);
         var loadedHistory = loadedSettings.RememberedEndpoints ?? [];
         ReplaceRememberedEndpoints(_settings.RememberedEndpoints);
-        SetShellCommandHistory(NormalizeShellCommandHistory(_settings.ShellCommandHistory));
+        NotifyShellHistory();
         Endpoint = string.Empty;
         SelectedMirrorProfileId = MirrorProfile.Presets.Any(profile => profile.Id == _settings.MirrorProfileId)
             ? _settings.MirrorProfileId
@@ -759,17 +852,28 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public async Task SetThemeAsync(string theme)
     {
         if (_disposed) return;
-        if (theme is not ("Glass" or "Light" or "Dark"))
+        if (theme is not ("GlassSystem" or "Glass" or "GlassDark" or "Light" or "Dark"))
         {
             throw new ArgumentOutOfRangeException(nameof(theme));
         }
 
-        _settings = _settings with { Theme = theme };
+        bool follow = theme == "GlassSystem" || (theme is "Light" or "Dark" && FollowGlassSystem);
+        bool preferDark = theme == "GlassDark" || (theme != "Glass" && PreferDarkGlass);
+        _settings = _settings with { Theme = theme, FollowGlassSystem = follow, PreferDarkGlass = preferDark };
         OnPropertyChanged(nameof(Theme));
-        await UpdateSettingsSafelyAsync(settings => settings with { Theme = theme });
+        await UpdateSettingsSafelyAsync(settings => settings with { Theme = theme, FollowGlassSystem = follow, PreferDarkGlass = preferDark });
     }
 
-    public bool ReduceGlassTransparency => _settings.ReduceGlassTransparency;
+    public int GlassTransparency => _settings.ReduceGlassTransparency ? 0 : Math.Clamp(_settings.GlassTransparency, 0, 100);
+
+    public async Task SetGlassTransparencyAsync(int value)
+    {
+        value = Math.Clamp(value, 0, 100);
+        if (_disposed || (!_settings.ReduceGlassTransparency && _settings.GlassTransparency == value)) return;
+        _settings = _settings with { GlassTransparency = value, ReduceGlassTransparency = false };
+        await UpdateSettingsSafelyAsync(settings => settings with { GlassTransparency = value, ReduceGlassTransparency = false });
+    }
+
     internal string SavedMirrorProfileId => _settings.MirrorProfileId;
     public bool MirrorAudioEnabled => _settings.MirrorAudioEnabled;
 
@@ -781,17 +885,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         await UpdateSettingsSafelyAsync(settings => settings with { MirrorAudioEnabled = enabled });
     }
 
-    public async Task SetReduceGlassTransparencyAsync(bool reduce)
-    {
-        if (_disposed) return;
-        _settings = _settings with { ReduceGlassTransparency = reduce };
-        await UpdateSettingsSafelyAsync(settings => settings with { ReduceGlassTransparency = reduce });
-    }
-
-    internal void AddEmbeddedRecording(string serial, string path)
+    internal void AddEmbeddedRecording(string serial, string path, DateTimeOffset startedAt, string? error)
     {
         Recordings.Insert(0, new RecordingItemViewModel(new MirrorSession(Guid.NewGuid().ToString("N"),
-            serial, MirrorSessionState.Exited, null, DateTimeOffset.Now, RecordPath: path)));
+            serial, error is null ? MirrorSessionState.Exited : MirrorSessionState.Failed, null, startedAt, Error: error, RecordPath: path)));
         OnPropertyChanged(nameof(HasNoRecordings));
     }
 
@@ -867,7 +964,44 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public async Task PushFileAsync(string? serial)
-        => await PushFilesAsync(serial);
+    {
+        if (_disposed || IsTransferRunning) return;
+        await PushFilesAsync(serial);
+        if (_disposed || IsTransferRunning) return;
+        ArchiveCompletedUploads();
+        RefreshTransferSelection();
+    }
+
+    private void ArchiveCompletedUploads()
+    {
+        foreach (var item in TransferQueue.Where(item => item.IsComplete).ToArray())
+        {
+            TransferHistory.Add(item);
+            TransferQueue.Remove(item);
+        }
+    }
+
+    internal List<TransferItemViewModel> TransferHistory { get; } = [];
+
+    internal void AppendTransferFiles(IEnumerable<string> paths)
+    {
+        if (_disposed || IsTransferRunning) return;
+        var additions = paths.Where(File.Exists).Except(
+            TransferQueue.Where(item => !item.IsComplete).Select(item => item.Path),
+            StringComparer.OrdinalIgnoreCase).ToArray();
+        if (additions.Length == 0) return;
+        ArchiveCompletedUploads();
+        foreach (var path in additions) TransferQueue.Add(new TransferItemViewModel(path));
+        RefreshTransferSelection();
+    }
+
+    internal void ClearTransferFiles()
+    {
+        if (_disposed || IsTransferRunning) return;
+        TransferHistory.AddRange(TransferQueue.Where(item => item.EndedAt is not null));
+        TransferQueue.Clear();
+        RefreshTransferSelection();
+    }
 
     public void SetTransferFiles(IEnumerable<string> paths)
     {
@@ -885,8 +1019,27 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         finally { _settingTransferFiles = false; }
         OnPropertyChanged(nameof(CanPushFiles));
         OnPropertyChanged(nameof(HasNoTransferTasks));
+        OnPropertyChanged(nameof(TransferQueueSummary));
+        OnPropertyChanged(nameof(PushFilesLabel));
         if (files.Length == 0) SetStatus("未选择有效文件", InfoBarSeverity.Warning);
         else SetStatus($"已加入 {files.Length} 个文件", InfoBarSeverity.Success);
+    }
+
+    internal void RemoveTransferFile(TransferItemViewModel item)
+    {
+        if (IsTransferRunning || !item.CanRemove || !TransferQueue.Contains(item)) return;
+        if (item.EndedAt is not null) TransferHistory.Add(item);
+        TransferQueue.Remove(item);
+        RefreshTransferSelection();
+    }
+
+    private void RefreshTransferSelection()
+    {
+        SetField(ref _transferFilePath, TransferQueue.FirstOrDefault()?.Path ?? string.Empty, nameof(TransferFilePath));
+        OnPropertyChanged(nameof(CanPushFiles));
+        OnPropertyChanged(nameof(HasNoTransferTasks));
+        OnPropertyChanged(nameof(TransferQueueSummary));
+        OnPropertyChanged(nameof(PushFilesLabel));
     }
 
     public async Task PushFilesAsync(string? serial)
@@ -895,6 +1048,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (string.IsNullOrWhiteSpace(serial))
         {
             SetStatus("请选择一台目标设备", InfoBarSeverity.Warning);
+            return;
+        }
+
+        var targetDirectory = RemoteSendDirectory.Trim();
+        if (!IsAbsoluteDevicePath(targetDirectory))
+        {
+            SetStatus("请输入以 / 开头的设备目标目录", InfoBarSeverity.Warning);
             return;
         }
 
@@ -915,6 +1075,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         Interlocked.Exchange(ref _transferRunning, 1);
         OnPropertyChanged(nameof(IsTransferRunning));
+        OnPropertyChanged(nameof(IsFileUploadRunning));
+        OnPropertyChanged(nameof(CanPullRemoteFile));
+        OnPropertyChanged(nameof(CanPushFiles));
         NotifyTasksState();
 
         var transferCancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeToken);
@@ -929,6 +1092,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             item.IsComplete = false;
             item.Status = "等待中";
         }
+        NotifyTasksState();
         try
         {
             foreach (var item in TransferQueue)
@@ -937,11 +1101,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 item.Status = "传输中";
                 try
                 {
-                    await _adb.PushFileAsync(serial, item.Path, cancellationToken: transferCancellation.Token);
+                    await _adb.PushFileAsync(serial, item.Path, targetDirectory, transferCancellation.Token);
                     transferCancellation.Token.ThrowIfCancellationRequested();
                     item.Status = "已完成";
                     item.IsComplete = true;
                     completed++;
+                    NotifyTasksState();
                 }
                 catch (OperationCanceledException)
                 {
@@ -952,6 +1117,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 {
                     item.Status = $"失败：{exception.Message}";
                     failed++;
+                    NotifyTasksState();
                 }
             }
             if (failed == 0) SetStatus($"文件任务完成：{completed} 个成功", InfoBarSeverity.Success);
@@ -975,11 +1141,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             transferCancellation.Dispose();
             Interlocked.Exchange(ref _transferRunning, 0);
             OnPropertyChanged(nameof(IsTransferRunning));
+            OnPropertyChanged(nameof(IsFileUploadRunning));
+            OnPropertyChanged(nameof(CanPullRemoteFile));
+            OnPropertyChanged(nameof(CanPushFiles));
             NotifyTasksState();
             ExitFileBusy();
             _fileOperationGate.Release();
         }
     }
+
+    internal object? ActiveTransferIdentity => _transferCancellation;
 
     public void CancelTransfer()
     {
@@ -1018,26 +1189,29 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task PairAsync()
+    public async Task<bool> PairAsync()
     {
-        if (_disposed) return;
-        if (string.IsNullOrWhiteSpace(PairEndpoint) || string.IsNullOrWhiteSpace(PairingCode))
-        {
-            StatusText = "请输入配对地址和手机显示的配对码";
-            return;
-        }
-
+        if (_disposed || IsBusy) return false;
         EnterBusy();
-        StatusText = $"正在配对 {PairEndpoint}…";
         try
         {
-            var result = await _adb.PairAsync(PairEndpoint, PairingCode, _lifetimeToken);
-            StatusText = result;
-            await DiscoverAsync();
+            var pairing = AdbEndpoint.Normalize(PairEndpoint);
+            var connection = AdbEndpoint.Normalize(Endpoint);
+            if (!string.Equals(pairing[..pairing.LastIndexOf(':')], connection[..connection.LastIndexOf(':')], StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pairing, connection, StringComparison.OrdinalIgnoreCase))
+            {
+                SetStatus("请填写同一设备的连接端口和配对端口，两者应不同。", InfoBarSeverity.Warning);
+                return false;
+            }
+            StatusText = $"正在配对 {pairing}…";
+            await _adb.PairAsync(pairing, PairingCode, _lifetimeToken);
+            Endpoint = connection;
+            return !_disposed;
         }
         catch (Exception exception)
         {
-            StatusText = $"配对失败：{exception.Message}";
+            SetStatus($"配对失败：{exception.Message}", InfoBarSeverity.Error);
+            return false;
         }
         finally
         {
@@ -1046,9 +1220,34 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    internal string? DisconnectBlockReason(string serial)
+    {
+        if (SelectedDeviceSerial != serial) return "当前设备已切换，请重新选择要断开的设备。";
+        if (_embeddedTargets.Contains(serial) || _mirrorSessions.ActiveSessions.Any(session => session.DeviceSerial == serial))
+            return "请先停止这台设备的镜像和录屏，再断开连接。";
+        if (IsFileUploadRunning && TransferQueue.Any(item => item.TargetSerial == serial && item.IsActive)
+            || LatestDownload is { Active: true } download && download.Serial == serial
+            || ScreenDropBatches.Any(batch => batch.IsActive && batch.PinnedSerial == serial))
+            return "请先完成或取消这台设备的文件传输。";
+        if (IsBusy || ShellTargetSerial == serial || IsUiTestRunning ||
+            IsPerformanceTestRunning && PerformanceTestDeviceSerial == serial)
+            return "请先结束当前操作，再断开无线设备。";
+        return null;
+    }
+
     public async Task DisconnectAsync(string serial)
     {
         if (_disposed) return;
+        if (Devices.FirstOrDefault(device => device.Serial == serial) is not { IsWireless: true, IsOnline: true })
+        {
+            SetStatus("无线设备已离线或连接状态已改变，请刷新设备列表。", InfoBarSeverity.Warning);
+            return;
+        }
+        if (DisconnectBlockReason(serial) is { } reason)
+        {
+            SetStatus(reason, InfoBarSeverity.Warning);
+            return;
+        }
         EnterBusy();
         StatusText = $"正在断开 {serial}…";
         try
@@ -1179,10 +1378,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             SelectedDeviceSerial = resolvedDevice;
             OnPropertyChanged(nameof(SelectedDeviceSerial));
             OnPropertyChanged(nameof(SelectedDeviceLabel));
+            OnPropertyChanged(nameof(IsSelectedDeviceOnline));
+            OnPropertyChanged(nameof(SelectedTransferDevice));
             OnPropertyChanged(nameof(SelectedDeviceShortLabel));
             OnPropertyChanged(nameof(SelectedDeviceContext));
+            OnPropertyChanged(nameof(HeaderDevice));
+            OnPropertyChanged(nameof(HeaderContext));
             OnPropertyChanged(nameof(HasSelectedDevice));
             OnPropertyChanged(nameof(CanUseSelectedDevice));
+            OnPropertyChanged(nameof(CanPullRemoteFile));
             NotifySelectedMirrorState();
             OnPropertyChanged(nameof(CanInstallApk));
             OnPropertyChanged(nameof(CanPushFiles));
@@ -1222,14 +1426,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task ConnectAsync()
+    public async Task<bool> ConnectAsync()
     {
-        if (_disposed) return;
+        if (_disposed) return false;
         var endpoint = Endpoint.Trim();
         if (string.IsNullOrWhiteSpace(endpoint))
         {
             StatusText = "请输入设备 IP 地址和端口";
-            return;
+            return false;
         }
 
         EnterBusy();
@@ -1242,11 +1446,25 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             _lifetimeToken.ThrowIfCancellationRequested();
             StatusText = result;
             await RefreshAsync();
+            if (_disposed || StatusSeverity == InfoBarSeverity.Error) return false;
+            var connected = Devices.FirstOrDefault(device => device.IsOnline &&
+                string.Equals(device.Serial, normalizedEndpoint, StringComparison.OrdinalIgnoreCase));
+            if (connected is null)
+            {
+                SetStatus("ADB 已接受连接，请在设备上授权并刷新设备列表。", InfoBarSeverity.Warning);
+            }
+            else
+            {
+                SelectedDeviceSerial = connected.Serial;
+                SetStatus($"已连接 {connected.DisplayName}", InfoBarSeverity.Success);
+            }
             await RememberEndpointsAsync([normalizedEndpoint]);
+            return connected is not null;
         }
         catch (Exception exception)
         {
-            StatusText = $"连接失败：{exception.Message}";
+            SetStatus($"连接失败：{exception.Message}", InfoBarSeverity.Error);
+            return false;
         }
         finally
         {
@@ -1274,7 +1492,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             var card = Devices.FirstOrDefault(device => device.Serial == serial);
             var profile = MirrorProfile.Presets.FirstOrDefault(item => item.Id == SelectedMirrorProfileId)
                 ?? MirrorProfile.Balanced;
-            if (IsRecordingEnabled)
+            profile = profile with { AudioEnabled = MirrorAudioEnabled };
+            if (IsRecordingEnabled && serial == SelectedDeviceSerial)
             {
                 profile = profile with
                 {
@@ -1387,23 +1606,28 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_disposed || _diagnosticsRunning) return;
         _diagnosticsRunning = true;
+        OnPropertyChanged(nameof(IsDiagnosing));
+        Diagnostics.Clear();
+        OnPropertyChanged(nameof(HasDiagnostics));
         EnterBusy();
         StatusText = "正在运行环境诊断…";
         try
         {
             var results = await _diagnosticsService.RunAsync(_lifetimeToken);
             if (_disposed) return;
-            Diagnostics.Clear();
             foreach (var result in results)
             {
                 Diagnostics.Add(new DiagnosticItemViewModel(result));
             }
+            OnPropertyChanged(nameof(HasDiagnostics));
 
             var errors = results.Count(item => item.Severity == DiagnosticSeverity.Error);
             var warnings = results.Count(item => item.Severity == DiagnosticSeverity.Warning);
-            StatusText = errors > 0
-                ? $"诊断完成：{errors} 项错误，{warnings} 项警告"
-                : $"诊断完成：没有错误，{warnings} 项警告";
+            if (results.Count == 0)
+                SetStatus("未取得诊断结果，请重试。", InfoBarSeverity.Warning);
+            else if (errors > 0 || warnings > 0)
+                SetStatus($"诊断完成：{errors} 项错误，{warnings} 项警告", errors > 0 ? InfoBarSeverity.Error : InfoBarSeverity.Warning);
+            else SetStatus($"诊断完成，{results.Count} 项检查均正常", InfoBarSeverity.Success);
         }
         catch (OperationCanceledException)
         {
@@ -1411,11 +1635,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = $"诊断失败：{exception.Message}";
+            if (!_disposed) SetStatus($"诊断失败：{exception.Message}", InfoBarSeverity.Error);
         }
         finally
         {
             _diagnosticsRunning = false;
+            OnPropertyChanged(nameof(IsDiagnosing));
             ExitBusy();
         }
     }
@@ -1424,6 +1649,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_disposed || _checkingUpdates || IsUpdateDownloading) return;
         _checkingUpdates = true;
+        _availableUpdate = null;
+        UpdateAvailable = false;
+        OnPropertyChanged(nameof(HasUpdateReleaseNotes));
         EnterBusy();
         UpdateStatusText = "正在检查 GitHub Release…";
         try
@@ -1450,6 +1678,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         finally
         {
+            OnPropertyChanged(nameof(UpdateReleaseNotes));
+            OnPropertyChanged(nameof(HasUpdateReleaseNotes));
             _checkingUpdates = false;
             ExitBusy();
         }
@@ -1469,9 +1699,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var progress = new Progress<UpdateDownloadProgress>(item =>
             {
-                if (_disposed || !ReferenceEquals(_updateDownloadCancellation, cancellation)) return;
-                UpdateDownloadProgress = item.Percentage;
-                UpdateStatusText = $"正在下载 {update.LatestVersion}：{item.Percentage:F0}%";
+                if (_disposed || cancellation.IsCancellationRequested || !ReferenceEquals(_updateDownloadCancellation, cancellation)) return;
+                // A byte count of 100% is not a successful package verification.
+                var percent = Math.Floor(item.Percentage);
+                if (percent <= UpdateDownloadProgress && item.TotalBytes > 0) return;
+                UpdateDownloadProgress = percent;
+                UpdateStatusText = percent >= 100
+                    ? "下载完成，正在校验安装包…"
+                    : $"正在下载 {percent:F0}% · {TransferItemViewModel.FormatSize(item.BytesReceived)} / {TransferItemViewModel.FormatSize(item.TotalBytes)}";
             });
             var directory = Path.Combine(DataDirectory, "Updates", update.LatestVersion);
             var path = await _updates.DownloadInstallerAsync(update, directory, progress, cancellation.Token);
@@ -1502,7 +1737,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public void CancelUpdateDownload() => _updateDownloadCancellation?.Cancel();
+    public void CancelUpdateDownload()
+    {
+        if (_updateDownloadCancellation is not { IsCancellationRequested: false } cancellation) return;
+        UpdateStatusText = "正在取消下载…";
+        cancellation.Cancel();
+    }
 
     public Task<IDisposable> AcquireVerifiedInstallerAsync(AppUpdateInfo update, string path) =>
         _updates.AcquireVerifiedInstallerAsync(update, path, _lifetimeToken);
@@ -1521,6 +1761,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var details = await _adb.GetDeviceDetailsAsync(serial, _lifetimeToken);
             if (_disposed) return null;
+            if (!string.IsNullOrWhiteSpace(details.AndroidVersion))
+            {
+                _androidVersions[serial] = details.AndroidVersion;
+                if (SelectedDeviceSerial == serial) OnPropertyChanged(nameof(HeaderContext));
+            }
             StatusText = $"已读取 {serial} 的设备信息";
             return details;
         }
@@ -1586,7 +1831,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task PullRemoteFileAsync(string? serial)
+    internal Task RetryDownloadAsync(DeviceDownloadTask task)
+    {
+        if (task.Active || task.Status is not ("失败" or "已取消") || string.IsNullOrWhiteSpace(task.DirectoryPath))
+            return Task.CompletedTask;
+        if (!Devices.Any(device => device.IsOnline && device.Serial == task.Serial))
+        {
+            SetStatus("请重新连接原设备后重试", InfoBarSeverity.Warning);
+            return Task.CompletedTask;
+        }
+        return PullRemoteFileAsync(task.Serial, task.RemotePath, task.DirectoryPath);
+    }
+
+    public async Task PullRemoteFileAsync(string? serial, string? requestedPath = null, string? requestedDirectory = null)
     {
         if (_disposed) return;
         if (string.IsNullOrWhiteSpace(serial))
@@ -1599,9 +1856,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             SetStatus("已有文件传输任务正在运行", InfoBarSeverity.Warning);
             return;
         }
-        var remotePath = RemoteFilePath;
-        var localDirectory = LocalDownloadDirectory;
-        var download = new DeviceDownloadTask(serial, remotePath, "下载中", true);
+        var remotePath = requestedPath ?? RemoteFilePath;
+        var localDirectory = requestedDirectory ?? LocalDownloadDirectory;
+        var download = new DeviceDownloadTask(serial, remotePath, "下载中", true, DirectoryPath: localDirectory);
+        if (LatestDownload is { Active: false } previous) DownloadHistory.Add(previous);
         LatestDownload = download;
         OnPropertyChanged(nameof(LatestDownload));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeToken);
@@ -1610,22 +1868,25 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         EnterFileBusy();
         IsDeviceFileDownloadRunning = true;
         OnPropertyChanged(nameof(IsTransferRunning));
+        OnPropertyChanged(nameof(IsFileUploadRunning));
+        OnPropertyChanged(nameof(CanPullRemoteFile));
+        OnPropertyChanged(nameof(CanPushFiles));
         NotifyTasksState();
         SetStatus($"正在从 {serial} 下载 {remotePath}…", InfoBarSeverity.Informational);
         try
         {
             var result = await _adb.PullFileAsync(serial, remotePath, localDirectory, cancellation.Token);
-            LatestDownload = download with { Status = "已完成", Active = false, Destination = result };
+            LatestDownload = download with { Status = "已完成", Active = false, Destination = localDirectory, EndedAt = DateTimeOffset.Now };
             SetStatus(string.IsNullOrWhiteSpace(result) ? "设备文件下载完成" : $"下载完成：{result}", InfoBarSeverity.Success);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            LatestDownload = download with { Status = "已取消", Active = false };
+            LatestDownload = download with { Status = "已取消", Active = false, EndedAt = DateTimeOffset.Now };
             SetStatus("设备文件下载已取消", InfoBarSeverity.Warning);
         }
         catch (Exception exception)
         {
-            LatestDownload = download with { Status = "失败", Active = false };
+            LatestDownload = download with { Status = "失败", Error = exception.Message, Active = false, EndedAt = DateTimeOffset.Now };
             SetStatus($"设备文件下载失败：{exception.Message}", InfoBarSeverity.Error);
         }
         finally
@@ -1635,6 +1896,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             IsDeviceFileDownloadRunning = false;
             OnPropertyChanged(nameof(LatestDownload));
             OnPropertyChanged(nameof(IsTransferRunning));
+            OnPropertyChanged(nameof(IsFileUploadRunning));
+            OnPropertyChanged(nameof(CanPullRemoteFile));
+            OnPropertyChanged(nameof(CanPushFiles));
             NotifyTasksState();
             ExitFileBusy();
             _fileOperationGate.Release();
@@ -1674,12 +1938,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private bool _includeSystemApps;
+
     public Task RefreshInstalledAppsAsync(bool includeSystemApps) =>
         RefreshInstalledAppsCoreAsync(includeSystemApps);
 
     private async Task RefreshInstalledAppsCoreAsync(bool includeSystemApps, string? completedOperation = null)
     {
         if (_disposed) return;
+        _includeSystemApps = includeSystemApps;
         var version = ++_appsRequestVersion;
         var serial = SelectedDeviceSerial;
         if (string.IsNullOrWhiteSpace(serial))
@@ -1705,9 +1972,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception exception)
         {
             if (!_disposed && version == _appsRequestVersion)
-                StatusText = completedOperation is null
+                SetStatus(completedOperation is null
                     ? $"读取应用失败：{exception.Message}"
-                    : $"{completedOperation}；但刷新应用列表失败：{exception.Message}。请重新读取应用列表";
+                    : $"{completedOperation}；但刷新应用列表失败：{exception.Message}。请重新读取应用列表", InfoBarSeverity.Error);
         }
         finally
         {
@@ -1792,7 +2059,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         foreach (var app in InstalledApps.Where(app => app.PackageName == packageName).ToArray())
             InstalledApps.Remove(app);
         if (SelectedAppPackage == packageName) SelectedAppPackage = null;
-        await RefreshInstalledAppsCoreAsync(includeSystemApps: false, completedOperation: completedOperation);
+        await RefreshInstalledAppsCoreAsync(includeSystemApps: _includeSystemApps, completedOperation: completedOperation);
     }
 
     public bool TryValidateDeviceShellCommand(string command)
@@ -1830,26 +2097,27 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeToken);
         _shellCommandCancellation = cancellation;
+        ShellTargetSerial = serial;
         IsShellCommandRunning = true;
         EnterBusy();
         StatusText = $"正在 {serial} 上执行 ADB Shell 命令…";
-        ShellOutput = $"$ {command}{Environment.NewLine}正在执行…";
-        var saveHistory = RecordShellCommandAsync(command);
+        SetShellOutput(serial, $"$ {command}{Environment.NewLine}正在执行…");
+        var saveHistory = RecordShellCommandAsync(serial, command);
         try
         {
             var output = await _adb.RunShellCommandAsync(serial, command, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            ShellOutput = $"$ {command}{Environment.NewLine}{output}";
+            SetShellOutput(serial, $"$ {command}{Environment.NewLine}{output}");
             StatusText = $"{serial} 的设备命令执行完成";
         }
         catch (OperationCanceledException)
         {
-            ShellOutput = $"$ {command}{Environment.NewLine}（命令已取消）";
+            SetShellOutput(serial, $"$ {command}{Environment.NewLine}（命令已取消）");
             StatusText = "设备命令已取消";
         }
         catch (Exception exception)
         {
-            ShellOutput = $"$ {command}{Environment.NewLine}[错误] {exception.Message}";
+            SetShellOutput(serial, $"$ {command}{Environment.NewLine}[错误] {exception.Message}");
             StatusText = $"设备命令失败：{exception.Message}";
         }
         finally
@@ -1859,6 +2127,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 _shellCommandCancellation = null;
             }
             cancellation.Dispose();
+            ShellTargetSerial = null;
             IsShellCommandRunning = false;
             ExitBusy();
             await saveHistory;
@@ -1867,7 +2136,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void CancelDeviceShellCommand() => _shellCommandCancellation?.Cancel();
 
-    public void ClearShellOutput() => ShellOutput = "尚未执行设备命令。";
+    private void SetShellOutput(string serial, string output)
+    {
+        _shellOutputs[serial] = output;
+        if (SelectedDeviceSerial == serial)
+            ShellOutput = output;
+    }
+
+    public void ClearShellOutput() => ShellOutput = EmptyShellOutput;
 
     public bool BrowseShellCommandHistory(bool older)
     {
@@ -1881,41 +2157,60 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         return true;
     }
 
-    public async Task ClearShellCommandHistoryAsync()
+    private static string[] HistoryFor(AppSettings settings, string? serial) =>
+        serial is not null && settings.ShellHistoryByDevice?.GetValueOrDefault(serial) is { } commands
+            ? NormalizeShellCommandHistory(commands) : [];
+
+    private static AppSettings WithHistory(AppSettings settings, string serial, string[] commands)
     {
-        if (_disposed || !HasShellCommandHistory) return;
-        var previousHistory = _settings.ShellCommandHistory;
-        SetShellCommandHistory([]);
-        var revision = _shellHistoryRevision;
-        if (await UpdateSettingsSafelyAsync(settings => settings with { ShellCommandHistory = [] }) is not null)
-        {
-            if (_shellHistoryRevision == revision) StatusText = "已清除 Shell 命令历史";
-        }
-        else if (!_disposed && _shellHistoryRevision == revision)
-        {
-            SetShellCommandHistory(previousHistory);
-        }
+        var histories = new Dictionary<string, string[]>(settings.ShellHistoryByDevice ?? [], StringComparer.Ordinal);
+        if (commands.Length == 0) histories.Remove(serial);
+        else histories[serial] = commands;
+        return settings with { ShellHistoryByDevice = histories };
     }
 
-    private async Task RecordShellCommandAsync(string command)
+    public async Task ClearShellCommandHistoryAsync(bool allDevices = false)
     {
-        SetShellCommandHistory(NormalizeShellCommandHistory(ShellCommandHistory.Prepend(command)));
-        var revision = _shellHistoryRevision;
-        var saved = await UpdateSettingsSafelyAsync(settings => settings with
+        var serial = SelectedDeviceSerial;
+        if (_disposed || (allDevices ? !HasAnyShellHistory : serial is null || !HasShellCommandHistory)) return;
+        AppSettings Clear(AppSettings settings) => allDevices
+            ? settings with { ShellCommandHistory = [], ShellHistoryByDevice = null }
+            : WithHistory(settings, serial!, []);
+        var previous = _settings;
+        _settings = Clear(_settings);
+        var revision = ++_shellHistoryRevision;
+        NotifyShellHistory();
+        var saved = await UpdateSettingsSafelyAsync(Clear);
+        if (_disposed || revision != _shellHistoryRevision) return;
+        if (saved is null)
         {
-            ShellCommandHistory = NormalizeShellCommandHistory(settings.ShellCommandHistory.Prepend(command))
-        });
-        if (!_disposed && saved is not null && _shellHistoryRevision == revision
-            && !ShellCommandHistory.SequenceEqual(saved.ShellCommandHistory, StringComparer.Ordinal))
-        {
-            SetShellCommandHistory(saved.ShellCommandHistory);
+            _settings = _settings with
+            {
+                ShellCommandHistory = previous.ShellCommandHistory,
+                ShellHistoryByDevice = previous.ShellHistoryByDevice
+            };
+            NotifyShellHistory();
         }
+        else StatusText = allDevices ? "已清除全部设备的命令历史" : $"已清除 {serial} 的命令历史";
     }
 
-    private void SetShellCommandHistory(string[] commands)
+    private async Task RecordShellCommandAsync(string serial, string command)
     {
-        _settings = _settings with { ShellCommandHistory = commands };
-        _shellHistoryRevision++;
+        AppSettings Add(AppSettings settings) => WithHistory(settings, serial,
+            NormalizeShellCommandHistory(HistoryFor(settings, serial).Prepend(command)));
+        _settings = Add(_settings);
+        var revision = ++_shellHistoryRevision;
+        if (SelectedDeviceSerial == serial) NotifyShellHistory();
+        else OnPropertyChanged(nameof(HasAnyShellHistory));
+        var saved = await UpdateSettingsSafelyAsync(Add);
+        if (_disposed || saved is null || revision != _shellHistoryRevision) return;
+        _settings = _settings with { ShellHistoryByDevice = saved.ShellHistoryByDevice };
+        if (SelectedDeviceSerial == serial) NotifyShellHistory();
+    }
+
+    private void NotifyShellHistory()
+    {
+        OnPropertyChanged(nameof(HasAnyShellHistory));
         _shellHistoryIndex = -1;
         _shellHistoryDraft = string.Empty;
         OnPropertyChanged(nameof(ShellCommandHistory));
@@ -2104,7 +2399,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
     {
-        if (!_disposed) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        if (_disposed) return;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        if (propertyName is nameof(CanUseSelectedDevice) or nameof(ShellCommand) or nameof(IsShellCommandRunning))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanRunShellCommand)));
     }
 }
 
@@ -2124,7 +2422,8 @@ public sealed class DeviceCardViewModel(DeviceInfo device, bool isMirroring) : I
         DeviceState.Unauthorized => "未授权",
         _ => device.State.ToString()
     };
-    public string ConnectionLabel => device.ConnectionKind == ConnectionKind.TcpIp ? "Wi-Fi" : "USB";
+    public bool IsWireless => device.ConnectionKind == ConnectionKind.TcpIp;
+    public string ConnectionLabel => IsWireless ? "Wi-Fi" : "USB";
     public Brush StateIndicatorBrush => new SolidColorBrush(device.State switch
     {
         DeviceState.Online => ColorHelper.FromArgb(255, 48, 200, 117),
@@ -2173,6 +2472,7 @@ public sealed record DiagnosticItemViewModel(DiagnosticItem Item)
 {
     public string Title => Item.Title;
     public string Detail => Item.Detail;
+    public bool NeedsAttention => Item.Severity != DiagnosticSeverity.Success;
     public string StateLabel => Item.Severity switch
     {
         DiagnosticSeverity.Success => "正常",
@@ -2219,11 +2519,13 @@ public sealed class RecordingItemViewModel : INotifyPropertyChanged
     public string Path { get; }
     public DateTimeOffset StartedAt { get; }
     public string FileName => System.IO.Path.GetFileName(Path);
+    public DateTimeOffset? EndedAt { get; private set; }
     public string StartedAtLabel => StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     public string SizeLabel { get => _sizeLabel; private set { if (_sizeLabel == value) return; _sizeLabel = value; PropertyChanged?.Invoke(this, new(nameof(SizeLabel))); } }
     public string Status { get => _status; private set { if (_status == value) return; _status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
     public void Update(MirrorSession session)
     {
+        if (session.State is MirrorSessionState.Exited or MirrorSessionState.Failed) EndedAt ??= DateTimeOffset.Now;
         Status = StateLabel(session.State);
         if (session.State == MirrorSessionState.Failed && !string.IsNullOrWhiteSpace(session.Error))
         {
@@ -2266,18 +2568,23 @@ public sealed class TransferItemViewModel : INotifyPropertyChanged
     {
         Path = path;
         FileName = System.IO.Path.GetFileName(path);
-        var length = new FileInfo(path).Length;
-        SizeLabel = length switch
-        {
-            < 1024 => $"{length} B",
-            < 1024 * 1024 => $"{length / 1024d:F1} KB",
-            _ => $"{length / 1024d / 1024d:F1} MB"
-        };
+        SizeBytes = new FileInfo(path).Length;
     }
     public string Path { get; }
     internal string? TargetSerial { get; set; }
     public string FileName { get; }
-    public string SizeLabel { get; }
+    public long SizeBytes { get; }
+    public string SizeLabel => FormatSize(SizeBytes);
+    public bool IsActive => TargetSerial is not null && Status is "等待中" or "传输中";
+    public bool CanRemove => !IsComplete && Status != "传输中";
+    public DateTimeOffset? EndedAt { get; private set; }
+    internal static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024d:F1} KB",
+        < 1024L * 1024 * 1024 => $"{bytes / 1024d / 1024d:F1} MB",
+        _ => $"{bytes / 1024d / 1024d / 1024d:F1} GB"
+    };
     public string Status
     {
         get => _status;
@@ -2285,6 +2592,8 @@ public sealed class TransferItemViewModel : INotifyPropertyChanged
         {
             if (_status == value) return;
             _status = value;
+            EndedAt = value is "等待中" or "传输中" ? null : DateTimeOffset.Now;
+            PropertyChanged?.Invoke(this, new(nameof(CanRemove)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
         }
     }
@@ -2296,4 +2605,4 @@ public sealed class TransferItemViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-public sealed record DeviceDownloadTask(string Serial, string RemotePath, string Status, bool Active, string? Destination = null);
+public sealed record DeviceDownloadTask(string Serial, string RemotePath, string Status, bool Active, string? Destination = null, DateTimeOffset? EndedAt = null, string? DirectoryPath = null, string? Error = null);

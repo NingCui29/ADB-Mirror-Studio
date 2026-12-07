@@ -17,6 +17,7 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
     private Task? _audioTask;
     private bool _audioSelected;
     private VideoPlayback? _video;
+    private bool _refreshOnKeyFrame;
     private MirrorRecording? _recording;
     private byte[]? _configuration;
     private Task? _run;
@@ -26,14 +27,19 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
     public (int Width, int Height) Size => _video is { } video ? (video.Width, video.Height) : default;
     public MediaPlayer? Player => _video?.Player;
     public bool Ready { get; private set; }
+    public bool ReadOnly { get; private set; }
     public bool Ended { get; private set; }
     public bool IsRecording { get { lock (_recordingLock) return _recording is not null; } }
     public string? Error { get; private set; }
     public string? Notice { get; private set; }
     public event Action<EmbeddedMirrorPlayback>? Changed;
-    public event Action<string, string>? RecordingSaved;
+    public event Action<string, string, DateTimeOffset, string?>? RecordingFinished;
 
-    public void Start(MirrorProfile profile) => _run = RunAsync(profile, _lifetime.Token);
+    public void Start(MirrorProfile profile)
+    {
+        ReadOnly = profile.ReadOnly;
+        _run = RunAsync(profile, _lifetime.Token);
+    }
 
     public void SetAudioSelected(bool selected)
     {
@@ -65,16 +71,7 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
                         FinishRecording("画面方向已改变，已保存本次录像。");
                     }
                     _configuration = null;
-                    var next = new VideoPlayback(packet.Width, packet.Height, profile.MaxFps);
-                    var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-                    next.Player.MediaFailed += (player, error) => dispatcher.TryEnqueue(() =>
-                    {
-                        if (_video?.Player == player && !Ended) _ = FailAsync(error.ErrorMessage);
-                    });
-                    _video = next;
-                    Changed?.Invoke(this);
-                    current?.Dispose();
-                    next.Player.Play();
+                    ReplacePlayer(packet.Width, packet.Height, profile.MaxFps);
                     continue;
                 }
                 if (packet.IsConfig)
@@ -83,14 +80,19 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
                     continue;
                 }
                 if (_video is not { } video || packet.Data is not { } data) continue;
+                if (_refreshOnKeyFrame && packet.IsKeyFrame)
+                {
+                    ReplacePlayer(video.Width, video.Height, profile.MaxFps);
+                    video = _video!;
+                }
                 WriteRecording(video, packet);
+                var sample = packet.IsKeyFrame && _configuration is { } prefix ? Join(prefix, data) : data;
+                await video.PushAsync(sample, packet.Timestamp, packet.IsKeyFrame, token);
                 if (!Ready && packet.IsKeyFrame)
                 {
                     Ready = true;
                     Changed?.Invoke(this);
                 }
-                var sample = packet.IsKeyFrame && _configuration is { } prefix ? Join(prefix, data) : data;
-                video.Push(sample, packet.Timestamp, packet.IsKeyFrame);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -159,6 +161,33 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         return sample;
     }
 
+    private void ReplacePlayer(int width, int height, int fps)
+    {
+        _refreshOnKeyFrame = false;
+        var current = _video;
+        var next = new VideoPlayback(width, height, fps);
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        next.Player.MediaFailed += (player, error) => dispatcher.TryEnqueue(() =>
+        {
+            if (_video?.Player == player && !Ended) _ = FailAsync(error.ErrorMessage);
+        });
+        if (current is null || current.Width != width || current.Height != height) Ready = false;
+        _video = next;
+        Changed?.Invoke(this);
+        current?.Dispose();
+        next.Player.Play();
+    }
+
+    public void ResumeVideo()
+    {
+        if (Ended || !Ready || _video is null || _lifetime.IsCancellationRequested) return;
+        // Rebind a fresh decoder at the next independently decodable frame.
+        // Keep the old surface visible until then, without restarting ADB or audio.
+        _refreshOnKeyFrame = true;
+        // A static Android display may not emit another frame after the surface returns.
+        if (_connection is { } connection && !IsRecording) _ = SendAsync(connection.ResetVideoAsync);
+    }
+
     public void StartRecording(string path)
     {
         lock (_recordingLock)
@@ -171,19 +200,21 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         if (_connection is { } connection) _ = SendAsync(connection.ResetVideoAsync);
     }
 
-    public void FinishRecording(string? reason = null)
+    public void FinishRecording(string? reason = null, string? failure = null)
     {
         lock (_recordingLock)
         {
             if (_recording is not { } recording) return;
             _recording = null;
-            try
+            try { recording.Dispose(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                recording.Dispose();
-                Notice = recording.HasFrames ? reason ?? $"录像已保存 · {Path.GetFileName(recording.Path)}" : "录像结束，设备未输出可保存的画面。";
-                if (recording.HasFrames) RecordingSaved?.Invoke(Serial, recording.Path);
+                failure ??= error.Message;
             }
-            catch (IOException error) { Notice = $"保存录像失败。{error.Message}"; }
+            if (!recording.HasFrames) failure ??= "设备未输出可保存的画面。";
+            Notice = failure is null ? reason ?? $"录像已保存 · {Path.GetFileName(recording.Path)}"
+                : $"保存录像失败。{failure}";
+            RecordingFinished?.Invoke(Serial, recording.Path, recording.StartedAt, failure);
         }
         Changed?.Invoke(this);
     }
@@ -193,12 +224,19 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         lock (_recordingLock)
         {
             if (_recording is not { } recording || _configuration is not { } config) return;
-            try { recording.Write(config, packet, video.Width, video.Height); }
-            catch (Exception error) when (error is IOException or InvalidDataException)
+            try
             {
-                FinishRecording();
-                Notice = $"录像已停止。{error.Message}";
-                Changed?.Invoke(this);
+                var waiting = !recording.HasFrames;
+                recording.Write(config, packet, video.Width, video.Height);
+                if (waiting && recording.HasFrames)
+                {
+                    Notice = $"录制中 · {Path.GetFileName(recording.Path)}";
+                    Changed?.Invoke(this);
+                }
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                FinishRecording(failure: error.Message);
             }
         }
     }
@@ -278,7 +316,7 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
             finally { deferral.Complete(); }
         }
 
-        public void Push(byte[] data, long timestamp, bool key)
+        public async ValueTask PushAsync(byte[] data, long timestamp, bool key, CancellationToken token)
         {
             if (_waitingForKeyFrame && !key) return;
             _firstTimestamp ??= timestamp;
@@ -287,16 +325,20 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
             sample.Duration = _frameDuration;
             sample.KeyFrame = key;
             sample.Discontinuous = _waitingForKeyFrame;
-            if (_samples.Writer.TryWrite(sample))
+            // H.264 inter frames depend on the queued key frame. Apply backpressure
+            // during decoder startup instead of discarding the entire reference chain.
+            if (!_samples.Writer.TryWrite(sample))
             {
-                _lastTicks = ticks;
-                _waitingForKeyFrame = false;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(4));
+                try { await _samples.Writer.WriteAsync(sample, timeout.Token); }
+                catch (OperationCanceledException error) when (!token.IsCancellationRequested)
+                {
+                    throw new TimeoutException("Windows 视频解码器停止接收画面，请重新启动镜像。", error);
+                }
             }
-            else
-            {
-                while (_samples.Reader.TryRead(out _)) { }
-                _waitingForKeyFrame = true;
-            }
+            _lastTicks = ticks;
+            _waitingForKeyFrame = false;
         }
 
         public void Dispose()

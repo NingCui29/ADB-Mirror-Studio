@@ -12,7 +12,8 @@ internal sealed class MirrorRecording(string path) : IDisposable
     private long _startMs;
     private long _clusterMs;
     public string Path { get; } = path;
-    public bool HasFrames => _stream is not null;
+    public DateTimeOffset StartedAt { get; } = DateTimeOffset.Now;
+    public bool HasFrames { get; private set; }
 
     public void Write(byte[] configuration, EmbeddedMirrorPacket packet, int width, int height)
     {
@@ -52,6 +53,7 @@ internal sealed class MirrorRecording(string path) : IDisposable
             _stream.Write(length);
             _stream.Write(unit.Span);
         }
+        HasFrames = true;
     }
 
     private static byte[] AvcConfiguration(byte[] bytes)

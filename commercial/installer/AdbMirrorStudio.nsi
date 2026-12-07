@@ -189,19 +189,26 @@ Section "$(MainSectionName)" MainSection
   File /r "${SOURCE_DIR}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-  CreateDirectory "$SMPROGRAMS\ADB Mirror Studio"
-  CreateShortcut "$SMPROGRAMS\ADB Mirror Studio\ADB Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0 SW_SHOWNORMAL "" "Android 镜像与设备管理工作台"
-  CreateShortcut "$SMPROGRAMS\ADB Mirror Studio\卸载 ADB Mirror Studio.lnk" "$INSTDIR\Uninstall.exe"
+  ; Keep the existing install location and migrate legacy shell links.
+  Rename "$DESKTOP\ADB Mirror Studio.lnk" "$DESKTOP\Mirror Studio.lnk"
+  Rename "$QUICKLAUNCH\User Pinned\TaskBar\ADB Mirror Studio.lnk" "$QUICKLAUNCH\User Pinned\TaskBar\Mirror Studio.lnk"
+  Delete "$SMPROGRAMS\ADB Mirror Studio\ADB Mirror Studio.lnk"
+  Delete "$SMPROGRAMS\ADB Mirror Studio\卸载 ADB Mirror Studio.lnk"
+  RMDir "$SMPROGRAMS\ADB Mirror Studio"
+  ClearErrors
+  CreateDirectory "$SMPROGRAMS\Mirror Studio"
+  CreateShortcut "$SMPROGRAMS\Mirror Studio\Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0 SW_SHOWNORMAL "" "Android 镜像与设备管理工作台"
+  CreateShortcut "$SMPROGRAMS\Mirror Studio\卸载 Mirror Studio.lnk" "$INSTDIR\Uninstall.exe"
 
-  IfFileExists "$QUICKLAUNCH\User Pinned\TaskBar\ADB Mirror Studio.lnk" 0 +2
-    CreateShortcut "$QUICKLAUNCH\User Pinned\TaskBar\ADB Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0 SW_SHOWNORMAL "" "Android 镜像与设备管理工作台"
+  IfFileExists "$QUICKLAUNCH\User Pinned\TaskBar\Mirror Studio.lnk" 0 +2
+    CreateShortcut "$QUICKLAUNCH\User Pinned\TaskBar\Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0 SW_SHOWNORMAL "" "Android 镜像与设备管理工作台"
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   nsExec::Exec '"$SYSDIR\ie4uinit.exe" -show'
   Pop $0
 
   WriteRegStr HKCU "${APP_REGISTRY_KEY}" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayName" "${APP_NAME} ${APP_DISPLAY_VERSION}"
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayName" "Mirror Studio ${APP_DISPLAY_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "${APP_DISPLAY_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE},0"
   WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "InstallLocation" "$INSTDIR"
@@ -217,7 +224,7 @@ Section "$(MainSectionName)" MainSection
 SectionEnd
 
 Section /o "$(DesktopSectionName)" DesktopSection
-  CreateShortcut "$DESKTOP\ADB Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0
+  CreateShortcut "$DESKTOP\Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -233,6 +240,11 @@ FunctionEnd
 Section "Uninstall"
   !insertmacro EnsureApplicationClosed Uninstall
 
+  Delete "$DESKTOP\Mirror Studio.lnk"
+  Delete "$QUICKLAUNCH\User Pinned\TaskBar\Mirror Studio.lnk"
+  Delete "$SMPROGRAMS\Mirror Studio\Mirror Studio.lnk"
+  Delete "$SMPROGRAMS\Mirror Studio\卸载 Mirror Studio.lnk"
+  RMDir "$SMPROGRAMS\Mirror Studio"
   Delete "$DESKTOP\ADB Mirror Studio.lnk"
   Delete "$QUICKLAUNCH\User Pinned\TaskBar\ADB Mirror Studio.lnk"
   Delete "$SMPROGRAMS\ADB Mirror Studio\ADB Mirror Studio.lnk"

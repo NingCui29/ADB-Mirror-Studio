@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 
@@ -16,7 +17,8 @@ public sealed partial class PerformancePanel : UserControl
 {
     internal bool IsShowingReport => ReportView.Visibility == Visibility.Visible;
     internal event Action? ViewChanged;
-    internal void SetMonitoringContent(UIElement content) => MonitoringContent.Content = content;
+    internal FrameworkElement LiveViewButton => LiveTab;
+
     internal FrameworkElement TakeViewSwitcher()
     {
         PerformanceLayout.Children.Remove(ViewSwitcher);
@@ -43,27 +45,57 @@ public sealed partial class PerformancePanel : UserControl
             var title = Text(metric.Label(), "MaterialCaptionStyle");
             var value = Text("—", "MaterialSectionTitleStyle");
             value.FontSize = 23;
+            value.TextWrapping = TextWrapping.NoWrap;
+            value.Inlines.Clear();
+            var number = new Run();
+            var unit = new Run { FontSize = 11 };
+            value.Inlines.Add(number);
+            value.Inlines.Add(unit);
+            var reading = new Viewbox
+            {
+                Child = value, StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
             var average = Text(string.Empty, "MaterialCaptionStyle");
             var detail = Text(string.Empty, "MaterialCaptionStyle");
             var content = new StackPanel { Spacing = 3 };
-            foreach (var item in new[] { title, value, average, detail }) content.Children.Add(item);
+            foreach (var item in new UIElement[] { title, reading, average, detail }) content.Children.Add(item);
             var button = new Button
             {
-                Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                Content = content, Padding = new Thickness(9), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
             };
             AutomationProperties.SetName(button, $"查看{metric.Label()}趋势");
-            button.Click += (_, _) => { _liveMetric = metric; RenderLive(); };
+            button.Click += (_, _) =>
+            {
+                if (_liveMetric == metric) return;
+                _liveMetric = metric;
+                UpdateMetricSelection();
+                RenderLive();
+            };
             MetricCards.Children.Add(button);
-            _cards.Add(new(metric, button, value, average, detail));
+            _cards.Add(new(metric, button, value, number, unit, average, detail));
         }
         FpsSourceText.Text = PerformanceMetrics.FpsSource;
         DataContextChanged += (_, _) => BindModel(DataContext as MainViewModel);
         Loaded += (_, _) => BindModel(DataContext as MainViewModel);
         Unloaded += (_, _) => BindModel(null);
         SizeChanged += (_, _) => ArrangePanels();
+        ActualThemeChanged += (_, _) => UpdateMetricSelection();
+        DurationBox.SelectionChanged += (_, _) => RequestLiveRender();
+        UpdateMetricSelection();
         _ready = true;
         RenderLive();
+    }
+
+    internal void SetGlassSurface(Microsoft.UI.Xaml.Media.Brush? brush)
+    {
+        Border[] panels = [PerformanceSessionCard, PerformanceTrendCard, EmptyReport, ReportHeaderCard, ReportTrendCard];
+        foreach (var panel in panels)
+        {
+            if (brush is null) panel.ClearValue(Border.BackgroundProperty);
+            else panel.Background = brush;
+        }
     }
 
     private void BindModel(MainViewModel? model)
@@ -82,16 +114,55 @@ public sealed partial class PerformancePanel : UserControl
         RenderLive();
     }
 
+    private bool _workspaceActive;
+    private bool _liveRenderQueued;
+    private Guid? _pendingReport;
+
+    internal void SetWorkspaceActive(bool active)
+    {
+        if (_workspaceActive == active) return;
+        _workspaceActive = active;
+        if (!active) return;
+        if (_pendingReport is { } id)
+        {
+            _pendingReport = null;
+            ShowTaskReport(id);
+        }
+        else if (IsShowingReport)
+        {
+            RenderHistory();
+            UpdateReportVisibility();
+        }
+        else RequestLiveRender();
+    }
+
+    // A capture updates several properties together. Draw once after the batch,
+    // and leave the sampler independent of which page happens to be visible.
+    private void RequestLiveRender()
+    {
+        if (!_workspaceActive || IsShowingReport || _liveRenderQueued) return;
+        _liveRenderQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _liveRenderQueued = false;
+            if (_workspaceActive && IsLoaded && !IsShowingReport) RenderLive();
+        });
+    }
+
     private void Model_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
             case nameof(MainViewModel.LastPerformanceReport):
+                if (!_workspaceActive)
+                {
+                    _pendingReport = _model?.LastPerformanceReport?.Id;
+                    break;
+                }
                 RenderHistory(_model?.LastPerformanceReport?.Id);
                 ShowReport();
                 break;
             case nameof(MainViewModel.PerformanceReports):
-                RenderHistory();
+                if (_workspaceActive && IsShowingReport) RenderHistory();
                 break;
             case nameof(MainViewModel.IsPerformanceHistoryLoading):
                 UpdateReportVisibility();
@@ -102,7 +173,7 @@ public sealed partial class PerformancePanel : UserControl
             case nameof(MainViewModel.CanStartPerformanceTest):
             case nameof(MainViewModel.PerformanceTestStatus):
             case nameof(MainViewModel.SelectedDeviceLabel):
-                RenderLive();
+                RequestLiveRender();
                 break;
         }
     }
@@ -110,7 +181,10 @@ public sealed partial class PerformancePanel : UserControl
     private void ArrangePanels()
     {
         if (!_ready || ActualWidth <= 0) return;
-        var columns = ActualWidth >= 720 ? 5 : ActualWidth >= 490 ? 3 : 2;
+        var studioWidth = XamlRoot?.Size.Width ?? ActualWidth;
+        var columns = studioWidth > 535 ? 5 : studioWidth > 365 ? 3 : 2;
+        foreach (var card in _cards)
+            card.Value.FontSize = Math.Clamp(studioWidth * 0.029, 18, 28);
         if (columns != _cardColumns)
         {
             _cardColumns = columns;
@@ -123,15 +197,25 @@ public sealed partial class PerformancePanel : UserControl
             ArrangeGrid(ReportContext, contextColumns);
         }
 
-        var compactControls = ActualWidth < 615;
-        Grid.SetColumnSpan(ScenarioBox, compactControls ? 3 : 1);
-        Grid.SetColumn(DurationBox, compactControls ? 0 : 1);
+        var compactControls = studioWidth <= 845;
+        var columnsForSession = TestControls.ColumnDefinitions;
+        columnsForSession[1].Width = new GridLength(compactControls ? 1 : 0.85, GridUnitType.Star);
+        columnsForSession[2].Width = new GridLength(compactControls ? 1 : 0.5, GridUnitType.Star);
+        columnsForSession[3].Width = compactControls ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        Grid.SetColumn(StartStopButton, compactControls ? 2 : 3);
+        Grid.SetColumnSpan(StartStopButton, compactControls ? 2 : 1);
+        StartStopButton.HorizontalAlignment = compactControls ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        Grid.SetColumnSpan(SessionStatus, compactControls ? 2 : 1);
+        Grid.SetColumn(ScenarioBox, compactControls ? 2 : 1);
+        Grid.SetColumnSpan(ScenarioBox, compactControls ? 2 : 1);
+        Grid.SetColumn(DurationBox, compactControls ? 0 : 2);
+        Grid.SetColumnSpan(DurationBox, compactControls ? 2 : 1);
         Grid.SetRow(DurationBox, compactControls ? 1 : 0);
         Grid.SetRow(StartStopButton, compactControls ? 1 : 0);
-        var compactExport = ActualWidth < 395;
-        Grid.SetColumn(ExportButton, compactExport ? 0 : 1);
-        Grid.SetRow(ExportButton, compactExport ? 1 : 0);
-        Grid.SetColumnSpan(ReportHistory, compactExport ? 2 : 1);
+        var compactExport = ActualWidth < 540;
+        Grid.SetColumn(ReportRecordActions, compactExport ? 0 : 1);
+        Grid.SetRow(ReportRecordActions, compactExport ? 1 : 0);
+        Grid.SetColumnSpan(ReportRecordActions, compactExport ? 2 : 1);
     }
 
     private static void ArrangeGrid(Grid grid, int count)
@@ -144,6 +228,28 @@ public sealed partial class PerformancePanel : UserControl
             if (index % count == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetColumn(element, index % count);
             Grid.SetRow(element, index / count);
+        }
+    }
+
+    private void UpdateMetricSelection()
+    {
+        var dark = ActualTheme == ElementTheme.Dark;
+        foreach (var card in _cards)
+        {
+            var selected = card.Metric == _liveMetric;
+            card.Button.Style = ApplicationStyle(selected ? "MaterialTonalButtonStyle" : "MaterialOutlinedButtonStyle");
+            if (selected)
+            {
+                card.Button.BorderThickness = new Thickness(1);
+                card.Button.BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(PerformanceChart.SignalColor(card.Metric, dark));
+                card.Button.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(PerformanceChart.SignalColor(card.Metric, dark, 20));
+            }
+            else
+            {
+                card.Button.ClearValue(Control.BorderThicknessProperty);
+                card.Button.ClearValue(Control.BorderBrushProperty);
+                card.Button.ClearValue(Control.BackgroundProperty);
+            }
         }
     }
 
@@ -172,26 +278,28 @@ public sealed partial class PerformancePanel : UserControl
                 FrameworkElementAutomationPeer.CreatePeerForElement(LiveStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
         }
-        LiveElapsed.Text = running && _model is { } timedModel
-            ? $"{PerformanceMetrics.TimeLabel(elapsed)} / {PerformanceMetrics.TimeLabel(timedModel.PerformanceTestDuration)} · 约每 2 秒采样"
-            : canStart ? "约每 2 秒采样" : string.Empty;
-        CaptureProgress.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        var durationSeconds = 60;
+        LiveElapsed.Text = DurationBox.SelectedItem is ComboBoxItem { Tag: string seconds } && int.TryParse(seconds, out durationSeconds)
+            ? $"{PerformanceMetrics.TimeLabel(elapsed)} / {PerformanceMetrics.TimeLabel(TimeSpan.FromSeconds(durationSeconds))}"
+            : PerformanceMetrics.TimeLabel(elapsed);
         CaptureProgress.Value = running && _model is { } active ? Math.Clamp(100 * elapsed / active.PerformanceTestDuration, 0, 100) : 0;
 
         foreach (var card in _cards)
         {
             var metric = card.Metric;
             var window = metric == PerformanceMetric.Fps ? recent.Where(sample => sample.FrameSegment == latest?.FrameSegment) : recent;
-            card.Value.Text = metric.Format(latest?.Value(metric));
-            card.Average.Text = $"30 秒均值 {metric.Format(PerformanceStatistics.Calculate(window, metric).Average)}";
+            var reading = latest?.Value(metric);
+            card.Number.Text = reading?.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) ?? "—";
+            card.Unit.Text = reading is null ? "" : metric == PerformanceMetric.Fps ? " FPS" : " %";
+            card.Average.Text = $"30 秒均值 {metric.Format(PerformanceStatistics.Calculate(window, metric).Average).Replace(' ', '\u00A0')}";
             card.Detail.Text = MetricDetail(metric, latest);
-            card.Button.Style = ApplicationStyle(metric == _liveMetric ? "MaterialTonalButtonStyle" : "MaterialOutlinedButtonStyle");
+
         }
 
         LiveTrendTitle.Text = $"{_liveMetric.Label()} 趋势";
-        LiveFrameContext.Text = latest?.Package is { } package ? $"前台应用 {package}" : "FPS 采集前台窗口 UI 渲染帧";
+        LiveFrameContext.Text = $"前台窗口 {latest?.Package ?? "—"}";
         var coverage = PerformanceMetrics.All.Count(metric => samples.Any(sample => sample.Value(metric).HasValue));
-        LiveCoverage.Text = $"{samples.Count} 轮采样 · {coverage} / {PerformanceMetrics.All.Count} 项取得有效值";
+        LiveCoverage.Text = $"每 2 秒采样 · {samples.Count} 轮 · 有效指标 {coverage} / {PerformanceMetrics.All.Count}";
         IReadOnlyList<PerformanceSample> shown = _recentLiveRange ? recent : samples;
         if (_liveInspection is not null && !shown.Contains(_liveInspection)) _liveInspection = null;
         _updatingLiveSlider = true;
@@ -203,14 +311,17 @@ public sealed partial class PerformancePanel : UserControl
         var start = _recentLiveRange && elapsed > TimeSpan.FromSeconds(30) ? elapsed - TimeSpan.FromSeconds(30) : TimeSpan.Zero;
         LiveSampleDetail.Text = _liveInspection is { } sample
             ? $"{PerformanceMetrics.TimeLabel(sample.Elapsed)} · {_liveMetric.Format(sample.Value(_liveMetric))}" : string.Empty;
-        LiveTrend.Show(shown, _liveMetric, elapsed - start, _liveInspection, start: start);
+        var span = shown.Count == 0 && elapsed == TimeSpan.Zero
+            ? TimeSpan.FromSeconds(_recentLiveRange ? 30 : durationSeconds > 0 ? durationSeconds : 60)
+            : elapsed - start;
+        LiveTrend.Show(shown, _liveMetric, span, _liveInspection, start: start);
     }
 
     private void LiveRange_Click(object sender, RoutedEventArgs e)
     {
         _recentLiveRange = ReferenceEquals(sender, RecentRangeButton);
-        FullRangeButton.Style = ApplicationStyle(_recentLiveRange ? "MaterialTextButtonStyle" : "MaterialTonalButtonStyle");
-        RecentRangeButton.Style = ApplicationStyle(_recentLiveRange ? "MaterialTonalButtonStyle" : "MaterialTextButtonStyle");
+        FullRangeButton.Style = ApplicationStyle(_recentLiveRange ? "StudioSegmentStyle" : "StudioSelectedSegmentStyle");
+        RecentRangeButton.Style = ApplicationStyle(_recentLiveRange ? "StudioSelectedSegmentStyle" : "StudioSegmentStyle");
         RenderLive();
     }
 
@@ -252,17 +363,23 @@ public sealed partial class PerformancePanel : UserControl
             await model.StartPerformanceTestAsync(TimeSpan.FromSeconds(seconds), ScenarioBox.Text);
     }
 
-    private void ShowLive_Click(object sender, RoutedEventArgs e)
+    private void ShowLive_Click(object sender, RoutedEventArgs e) => ShowLive();
+
+    internal void ShowLive()
     {
         LiveView.Visibility = Visibility.Visible;
         ReportView.Visibility = Visibility.Collapsed;
-        LiveTab.Style = ApplicationStyle("MaterialTonalButtonStyle");
-        ReportTab.Style = ApplicationStyle("MaterialTextButtonStyle");
+        LiveTab.Style = ApplicationStyle("StudioSelectedSegmentStyle");
+        ReportTab.Style = ApplicationStyle("StudioSegmentStyle");
         ViewChanged?.Invoke();
         RenderLive();
     }
 
-    private void ShowReport_Click(object sender, RoutedEventArgs e) => ShowReport();
+    private void ShowReport_Click(object sender, RoutedEventArgs e)
+    {
+        RenderHistory();
+        ShowReport();
+    }
 
     internal void ShowTaskReport(Guid reportId)
     {
@@ -274,8 +391,8 @@ public sealed partial class PerformancePanel : UserControl
     {
         LiveView.Visibility = Visibility.Collapsed;
         ReportView.Visibility = Visibility.Visible;
-        LiveTab.Style = ApplicationStyle("MaterialTextButtonStyle");
-        ReportTab.Style = ApplicationStyle("MaterialTonalButtonStyle");
+        LiveTab.Style = ApplicationStyle("StudioSegmentStyle");
+        ReportTab.Style = ApplicationStyle("StudioSelectedSegmentStyle");
         ViewChanged?.Invoke();
         if (_model is { } model) _ = model.LoadPerformanceReportsAsync();
         RenderReport();
@@ -317,6 +434,10 @@ public sealed partial class PerformancePanel : UserControl
         UpdateReportVisibility();
         if (_report is not { } report) return;
 
+        var fps = PerformanceStatistics.Calculate(report.Samples, PerformanceMetric.Fps);
+        AverageFps.Text = PerformanceMetric.Fps.Format(fps.Average);
+        MinimumFps.Text = PerformanceMetric.Fps.Format(fps.Minimum?.Fps);
+        ValidFps.Text = $"{fps.Count} / {report.Samples.Count}";
         ReportSummaryLine.Text = report.Target.Scenario;
         ReportTiming.Text = $"采样 {PerformanceMetrics.TimeLabel(report.Elapsed)} / 目标 {PerformanceMetrics.TimeLabel(report.PlannedDuration)} · {report.Samples.Count} 轮 · {report.EndReason}";
         var apps = report.Samples.Where(sample => sample.Package is not null)
@@ -495,7 +616,7 @@ public sealed partial class PerformancePanel : UserControl
     private static Style? ApplicationStyle(string name) => Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(name, out var value) ? value as Style : null;
     private static TextBlock Text(string text, string style) => new() { Text = text, Style = ApplicationStyle(style), TextWrapping = TextWrapping.Wrap };
 
-    private sealed record MetricCard(PerformanceMetric Metric, Button Button, TextBlock Value, TextBlock Average, TextBlock Detail);
+    private sealed record MetricCard(PerformanceMetric Metric, Button Button, TextBlock Value, Run Number, Run Unit, TextBlock Average, TextBlock Detail);
     public sealed record ReportOption(DevicePerformanceReport Report)
     {
         public string Label => $"{Report.StartedAt:MM-dd HH:mm:ss} · {Report.Target.Model} · {Report.Target.Scenario}";

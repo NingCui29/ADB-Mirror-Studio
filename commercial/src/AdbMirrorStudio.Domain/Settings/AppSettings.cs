@@ -9,19 +9,27 @@ public sealed record AppSettings(
     string MirrorProfileId = "balanced",
     bool FirstRunCompleted = false,
     bool AutoReconnect = false,
-    bool HasConnectedBefore = false)
+    bool HasConnectedBefore = false,
+    int GlassTransparency = 100)
 {
+    public string Theme { get; init; } = string.IsNullOrWhiteSpace(Theme) ? "GlassSystem" : Theme;
+
     public const int CurrentSchemaVersion = 2;
 
     private string[] _shellCommandHistory = [];
 
     public string[] RememberedEndpoints { get; init; } = [];
+    // Older releases did not record a target. Never guess which device owns those commands.
+    public Dictionary<string, string[]>? ShellHistoryByDevice { get; init; }
     public string[] ShellCommandHistory
     {
         get => _shellCommandHistory;
         init => _shellCommandHistory = value ?? [];
     }
     public bool PerformanceMonitoringEnabled { get; init; }
+    public int GlassBlur { get; init; } = 40;
+    public bool FollowGlassSystem { get; init; }
+    public bool PreferDarkGlass { get; init; }
     public bool ReduceGlassTransparency { get; init; }
     public bool MirrorAudioEnabled { get; init; } = true;
 
@@ -45,7 +53,7 @@ public sealed record AppSettings(
 
     public static AppSettings Default { get; } = new(
         CurrentSchemaVersion,
-        "Light",
+        "GlassSystem",
         "zh-CN",
         string.Empty,
         true);

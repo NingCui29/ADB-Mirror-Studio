@@ -33,7 +33,12 @@ public sealed partial class MainViewModel
     {
         if (_disposed || paths.Count == 0) return Task.CompletedTask;
         var batch = new ScreenDropBatchViewModel(serial, paths);
+        batch.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ScreenDropBatchViewModel.Status)) NotifyTasksState();
+        };
         ScreenDropBatches.Insert(0, batch);
+        NotifyTasksState();
         OnPropertyChanged(nameof(HasScreenDropBatches));
         return RunPendingScreenDropAsync(batch, serial);
     }
@@ -190,6 +195,8 @@ public sealed class ScreenDropBatchViewModel : INotifyPropertyChanged
 
     public string DeviceLabel { get; private set; }
     public string Status { get; private set; } = "待选择在线设备";
+    public DateTimeOffset? EndedAt { get; private set; }
+    public bool IsActive => CanRun || CanCancel || Status == "等待执行";
     public bool CanRun { get; private set; } = true;
     public bool CanCancel { get; private set; }
     internal string? PinnedSerial { get; private set; }
@@ -229,6 +236,7 @@ public sealed class ScreenDropBatchViewModel : INotifyPropertyChanged
     internal void Finish(string summary)
     {
         CanCancel = false;
+        EndedAt = DateTimeOffset.Now;
         Status = summary;
         PropertyChanged?.Invoke(this, new(nameof(CanCancel)));
         PropertyChanged?.Invoke(this, new(nameof(Status)));

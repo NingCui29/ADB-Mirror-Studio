@@ -21,15 +21,21 @@
         </VisualStateManager.VisualStateGroups>
         <Border x:Name="Inspector" Style="{StaticResource MaterialCardStyle}" VerticalAlignment="Top">
             <StackPanel Spacing="6">
-                <TextBlock Text="控件树" Style="{StaticResource MaterialSectionTitleStyle}" />
-                <Button x:Name="InspectButton" Content="读取控件树" Click="Inspect_Click"
-                        Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="控件树" Style="{StaticResource MaterialSectionTitleStyle}" VerticalAlignment="Center" />
+                    <Button x:Name="InspectButton" Grid.Column="1" Content="读取控件树" Click="Inspect_Click"
+                            Style="{StaticResource MaterialFilledButtonStyle}" />
+                </Grid>
+                <TextBlock x:Name="EmptyTree" Text="读取后可选择控件，添加点击或可见性断言。" TextWrapping="Wrap"
+                           Style="{StaticResource MaterialCaptionStyle}" />
+                <StackPanel x:Name="TreeContent" Spacing="8" Visibility="Collapsed">
                 <TextBox x:Name="NodeFilter" PlaceholderText="查找文本、资源 ID、描述或控件类型"
                          AutomationProperties.Name="查找控件" TextChanged="Filter_Changed" />
-                <ListView x:Name="NodeList" MaxHeight="180" AutomationProperties.Name="控件树节点"
-                          SelectionMode="Single" SelectionChanged="Node_Changed" />
+                <ComboBox x:Name="NodeList" Header="节点" PlaceholderText="选择控件" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="控件树节点" SelectionChanged="Node_Changed" />
                 <TextBlock x:Name="NodeDetails" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                            Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" />
+                </StackPanel>
             </StackPanel>
         </Border>
         <Border x:Name="Plan" Grid.Column="1" Style="{StaticResource MaterialCardStyle}" VerticalAlignment="Top">
@@ -37,34 +43,41 @@
             <ContentControl x:Name="Editor" HorizontalContentAlignment="Stretch">
                 <StackPanel Spacing="8">
                     <TextBlock Text="测试步骤" Style="{StaticResource MaterialSectionTitleStyle}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <ComboBox x:Name="ActionBox" Header="操作" HorizontalAlignment="Stretch"
                               SelectionChanged="Action_Changed">
-                        <ComboBoxItem Tag="Tap" Content="点击控件" />
-                        <ComboBoxItem Tag="AssertVisible" Content="断言控件可见" />
+                        <ComboBoxItem Tag="Tap" Content="点击" />
+                        <ComboBoxItem Tag="AssertVisible" Content="断言可见" />
+                        <ComboBoxItem x:Name="ManualTap" Tag="Tap" Content="点击（手动定位）" />
+                        <ComboBoxItem x:Name="ManualAssert" Tag="AssertVisible" Content="断言可见（手动定位）" />
                         <ComboBoxItem Tag="Launch" Content="启动应用" />
                         <ComboBoxItem Tag="InputText" Content="输入文本" />
                         <ComboBoxItem Tag="Back" Content="返回" />
                         <ComboBoxItem Tag="SwipeUp" Content="向上滑动" />
                         <ComboBoxItem Tag="SwipeDown" Content="向下滑动" />
-                        <ComboBoxItem Tag="Screenshot" Content="保存截图" />
-                        <ComboBoxItem Tag="Logcat" Content="保存 Logcat" />
+                        <ComboBoxItem Tag="Screenshot" Content="截图" />
+                        <ComboBoxItem Tag="Logcat" Content="导出 Logcat" />
                     </ComboBox>
+                    <Button x:Name="AddButton" Grid.Column="1" VerticalAlignment="Bottom" Content="添加步骤" Click="Add_Click"
+                            Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                    </Grid>
                     <TextBox x:Name="ValueBox" TextChanged="Value_Changed" />
                     <TextBlock x:Name="ValueErrorText" Visibility="Collapsed" TextWrapping="Wrap"
                                Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
                     <CheckBox x:Name="ScrollRetry" Content="找不到控件时滚动一次，再查找" IsChecked="True" />
-                    <Button x:Name="AddButton" Content="添加步骤" Click="Add_Click"
-                            Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                    <TextBlock x:Name="EmptySteps" Text="暂无测试步骤。" Style="{StaticResource MaterialCaptionStyle}" />
                     <ListView x:Name="PlanList" MaxHeight="200" AutomationProperties.Name="已编排步骤"
                               SelectionMode="Single" SelectionChanged="Plan_Changed" />
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <StackPanel x:Name="StepActions" Orientation="Horizontal" Spacing="6">
                         <Button x:Name="MoveUp" Content="上移" Click="MoveUp_Click" />
                         <Button x:Name="MoveDown" Content="下移" Click="MoveDown_Click" />
                         <Button x:Name="Remove" Content="移除" Click="Remove_Click" />
                     </StackPanel>
+                    <StackPanel x:Name="ResultOptions" Spacing="6" Visibility="Collapsed">
                     <TextBox x:Name="OutputFolder" Header="结果目录" PlaceholderText="选择保存测试结果的文件夹"
                              IsReadOnly="True" />
                     <Button Content="选择结果目录" Click="ChooseFolder_Click" Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                    </StackPanel>
                 </StackPanel>
             </ContentControl>
             <StackPanel Orientation="Horizontal" Spacing="8">

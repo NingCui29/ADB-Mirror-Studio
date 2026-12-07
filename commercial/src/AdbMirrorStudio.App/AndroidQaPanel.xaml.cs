@@ -72,6 +72,9 @@ public sealed partial class AndroidQaPanel : UserControl
         if (NodeList is null) return;
         var query = NodeFilter.Text.Trim();
         var nodes = _model?.UiTestNodes ?? [];
+        EmptyTree.Visibility = nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TreeContent.Visibility = nodes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (_pickedSelector is not null) ValueBox.Text = string.Empty;
         _filteredNodes = nodes.Where(node =>
             node.ResourceId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             node.Text.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -81,7 +84,8 @@ public sealed partial class AndroidQaPanel : UserControl
             (query.Length == 0 ? new string('　', Math.Min(node.Depth, 8)) : string.Empty) +
             string.Join(" · ", new[] { node.ClassName.Split('.').Last(), node.Text, node.Description, node.ResourceId }
                 .Where(value => value.Length > 0).Distinct())).ToArray();
-        NodeDetails.Text = nodes.Count == 0 ? string.Empty : $"显示 {_filteredNodes.Count} / {nodes.Count} 个控件";
+        UpdateAvailability();
+        NodeDetails.Text = nodes.Count == 0 ? string.Empty : _filteredNodes.Count == 0 ? "没有匹配的控件，请修改关键词或手动定位。" : $"显示 {_filteredNodes.Count} / {nodes.Count} 个控件";
     }
 
     private void Node_Changed(object sender, SelectionChangedEventArgs e)
@@ -91,6 +95,12 @@ public sealed partial class AndroidQaPanel : UserControl
         var node = _filteredNodes[index];
         var selector = UiTestSelector.ForNode(_model.UiTestNodes, node);
         var details = $"{node.ClassName}  {node.Bounds}";
+        if (node.ResourceId.Length > 0)
+        {
+            var separator = node.ResourceId.IndexOf(':');
+            if (separator > 0) details += $"\n资源包  {node.ResourceId[..separator]}";
+            details += $"\n资源 ID  {node.ResourceId}";
+        }
         if (node.Scrollable) details += "  ·  可滚动";
         if (node.Clickable) details += "  ·  可点击";
         if (!node.Enabled) details += "  ·  已禁用";
@@ -115,8 +125,6 @@ public sealed partial class AndroidQaPanel : UserControl
         // Keep the selected node when switching between tap and assertion.
         if (!selector || e.RemovedItems.FirstOrDefault() is not ComboBoxItem { Tag: "Tap" or "AssertVisible" })
             ValueBox.Text = string.Empty;
-        ValueBox.Visibility = selector || Action is UiTestAction.Launch or UiTestAction.InputText
-            ? Visibility.Visible : Visibility.Collapsed;
         ValueBox.Header = Action switch
         {
             UiTestAction.Launch => "应用包名",
@@ -127,9 +135,8 @@ public sealed partial class AndroidQaPanel : UserControl
         {
             UiTestAction.Launch => "例如 com.android.settings",
             UiTestAction.InputText => "可打印的 ASCII 文本",
-            _ => "选择上方节点，或填写精确文本、资源 ID 或描述"
+            _ => "选择控件树节点，或填写精确文本、资源 ID 或描述"
         };
-        ScrollRetry.Visibility = selector ? Visibility.Visible : Visibility.Collapsed;
         UpdateAvailability();
     }
 
@@ -189,7 +196,11 @@ public sealed partial class AndroidQaPanel : UserControl
         var index = PlanList.SelectedIndex;
         InspectButton.IsEnabled = ready;
         Editor.IsEnabled = !running;
-        NodeList.IsEnabled = !running;
+        NodeList.IsEnabled = !running && _filteredNodes.Count > 0;
+        var showSelector = UsesSelector(Action) && (ReferenceEquals(ActionBox.SelectedItem, ManualTap) || ReferenceEquals(ActionBox.SelectedItem, ManualAssert) || _filteredNodes.Count > 0 || ValueBox.Text.Length > 0);
+        ValueBox.Visibility = showSelector || Action is UiTestAction.Launch or UiTestAction.InputText
+            ? Visibility.Visible : Visibility.Collapsed;
+        ScrollRetry.Visibility = showSelector ? Visibility.Visible : Visibility.Collapsed;
         var error = CreateDraft().ValueError;
         AddButton.IsEnabled = error is null;
         ValueErrorText.Text = error ?? string.Empty;
@@ -197,13 +208,23 @@ public sealed partial class AndroidQaPanel : UserControl
         Remove.IsEnabled = index >= 0;
         MoveUp.IsEnabled = index > 0;
         MoveDown.IsEnabled = index >= 0 && index < _steps.Count - 1;
-        RunButton.IsEnabled = ready && _steps.Count > 0 && OutputFolder.Text.Length > 0;
+        RunButton.IsEnabled = ready && _steps.Count > 0 && !_choosingFolder;
         CancelButton.IsEnabled = running;
+        CancelButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        RunButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        EmptySteps.Visibility = _steps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ResultOptions.Visibility = OutputFolder.Text.Length > 0 && _steps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlanList.Visibility = StepActions.Visibility = _steps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void ChooseFolder_Click(object sender, RoutedEventArgs e)
+    private bool _choosingFolder;
+    private async void ChooseFolder_Click(object sender, RoutedEventArgs e) => await ChooseFolderAsync();
+
+    private async Task ChooseFolderAsync()
     {
-        if (Microsoft.UI.Xaml.Application.Current is not App { MainWindow: not null } app) return;
+        if (_choosingFolder || Microsoft.UI.Xaml.Application.Current is not App { MainWindow: not null } app) return;
+        _choosingFolder = true;
+        UpdateAvailability();
         try
         {
             var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
@@ -220,6 +241,11 @@ public sealed partial class AndroidQaPanel : UserControl
             PanelError.Text = $"无法选择结果目录：{exception.Message}";
             PanelError.Visibility = Visibility.Visible;
         }
+        finally
+        {
+            _choosingFolder = false;
+            UpdateAvailability();
+        }
     }
 
     private async void Inspect_Click(object sender, RoutedEventArgs e)
@@ -229,8 +255,12 @@ public sealed partial class AndroidQaPanel : UserControl
 
     private async void Run_Click(object sender, RoutedEventArgs e)
     {
-        if (_model is { CanUseSelectedDevice: true } model && RunButton.IsEnabled)
-            await model.RunUiTestAsync(_steps.ToArray(), OutputFolder.Text);
+        if (_model is not { CanUseSelectedDevice: true } model || !RunButton.IsEnabled) return;
+        var serial = model.SelectedDeviceSerial;
+        if (OutputFolder.Text.Length == 0) await ChooseFolderAsync();
+        if (!IsLoaded || !ReferenceEquals(model, _model) || serial != model.SelectedDeviceSerial ||
+            !RunButton.IsEnabled || OutputFolder.Text.Length == 0) return;
+        await model.RunUiTestAsync(_steps.ToArray(), OutputFolder.Text);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => _model?.CancelUiTest();

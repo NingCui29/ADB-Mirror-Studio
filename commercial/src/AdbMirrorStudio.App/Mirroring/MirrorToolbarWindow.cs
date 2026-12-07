@@ -23,6 +23,7 @@ internal sealed partial class MirrorToolbarWindow : Window
     private readonly MenuFlyout _menu = new();
     private MirrorToolbarPlacement? _placement;
     private bool _closed;
+    private readonly nint _handle;
 
     public MirrorToolbarWindow(MirrorSession session, nint owner, Action<MirrorSession, nint, int?> invoke)
     {
@@ -30,6 +31,7 @@ internal sealed partial class MirrorToolbarWindow : Window
         Title = $"{session.DeviceSerial} · 设备快捷控制";
         var mainWindow = (Microsoft.UI.Xaml.Application.Current as App)?.MainWindow;
         var root = new Grid();
+        Content = root;
         UpdateAppearance();
         if (mainWindow is not null) mainWindow.AppearanceChanged += UpdateAppearance;
         Closed += (_, _) =>
@@ -41,12 +43,16 @@ internal sealed partial class MirrorToolbarWindow : Window
         _buttons.VerticalAlignment = VerticalAlignment.Center;
         _more.HorizontalAlignment = HorizontalAlignment.Center;
         _more.VerticalAlignment = VerticalAlignment.Center;
+        _menu.Opening += (_, _) =>
+        {
+            _menu.MenuFlyoutPresenterStyle = mainWindow is null ? null
+                : StudioPopupMaterial.PresenterStyle(typeof(MenuFlyoutPresenter), mainWindow);
+        };
         _more.Flyout = _menu;
         root.Children.Add(_buttons);
         root.Children.Add(_more);
-        Content = root;
 
-        var handle = WindowNative.GetWindowHandle(this);
+        var handle = _handle = WindowNative.GetWindowHandle(this);
         foreach (var (label, glyph, key) in Actions)
         {
             var enabled = key is null || session.Profile?.ReadOnly != true;
@@ -73,29 +79,48 @@ internal sealed partial class MirrorToolbarWindow : Window
 
         void UpdateAppearance()
         {
-            bool dark = mainWindow?.Appearance == "Dark";
+            bool dark = mainWindow?.UsesDarkColors == true;
             root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
-            root.Background = mainWindow?.Appearance == "Glass"
-                ? StudioPopupMaterial.Create(mainWindow.ReduceGlassTransparency)
-                : new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 23, 24, 26)
-                    : Windows.UI.Color.FromArgb(255, 246, 243, 237));
+            bool glass = mainWindow is { UsesGlass: true, SystemEffectsEnabled: true, ReduceGlassTransparency: false }
+                && Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported();
+            if (glass && (SystemBackdrop is not StudioWindowBackdrop backdrop || backdrop.IsDark != dark))
+                SystemBackdrop = new StudioWindowBackdrop(dark, mainWindow!.GlassTransparency, mainWindow.GlassBlur, WindowNative.GetWindowHandle(this));
+            else if (glass && SystemBackdrop is StudioWindowBackdrop current)
+            {
+                current.SetTransparency(mainWindow!.GlassTransparency);
+                current.SetBlur(mainWindow.GlassBlur);
+                return;
+            }
+            else if (!glass && SystemBackdrop is not null)
+                SystemBackdrop = null;
+
+            root.Background = new SolidColorBrush(glass ? Microsoft.UI.Colors.Transparent : MainWindow.OpaqueCanvas(dark));
         }
 
         void Run(int? keyCode)
         {
-            if (!_closed && MirrorWindowNative.BelongsToProcess(owner, session.ProcessId))
+            if (IsAttached && MirrorWindowNative.BelongsToProcess(owner, session.ProcessId))
                 invoke(session, handle, keyCode);
         }
     }
 
     public nint Owner { get; }
     public bool IsClosed => _closed;
+    public bool IsAttached => !_closed && MirrorWindowNative.IsAttached(_handle, Owner);
+
+    public void Detach()
+    {
+        if (_closed) return;
+        _menu.Hide();
+        Close();
+    }
 
     public void Follow(MirrorToolbarPlacement? placement)
     {
         if (_closed) return;
         if (placement is not { } bounds)
         {
+            _placement = null;
             if (AppWindow.IsVisible)
             {
                 _menu.Hide();
@@ -108,7 +133,7 @@ internal sealed partial class MirrorToolbarWindow : Window
         {
             _buttons.Visibility = bounds.Compact ? Visibility.Collapsed : Visibility.Visible;
             _more.Visibility = bounds.Compact ? Visibility.Visible : Visibility.Collapsed;
-            if (!bounds.Compact) _menu.Hide();
+            if (_placement is not null) _menu.Hide();
             AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
             _placement = bounds;
         }

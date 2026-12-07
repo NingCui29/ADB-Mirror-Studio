@@ -6,9 +6,11 @@
 |---|---|---|
 | Android Debug Bridge | 1.0.41 / 37.0.0 | Apache License 2.0 |
 | scrcpy | 4.1 | Apache License 2.0 |
-| SDL | 3.4.12 | zlib License，待将上游原文加入正式包 |
-| FFmpeg libraries | 62.x | 必须依据实际二进制编译配置完成 LGPL/GPL 审计 |
-| libusb | 1.0.30 | LGPL-2.1-or-later，待将上游原文加入正式包 |
+| [Win2D](https://github.com/microsoft/Win2D) | Microsoft.Graphics.Win2D 1.3.2 | [NuGet 包许可条款](https://www.microsoft.com/web/webpi/eula/eula_win2d_10012014.htm) |
+| [SDL](https://github.com/libsdl-org/SDL/tree/release-3.4.12) | 3.4.12 | zlib · [版权与许可](Licenses/SDL3.txt) |
+| [FFmpeg](https://ffmpeg.org/) | avcodec 62、avformat 62、avutil 60、swresample 6 | LGPL-2.1-or-later · [许可](Licenses/FFmpeg.txt) |
+| [libusb](https://github.com/libusb/libusb/tree/v1.0.30) | 1.0.30 | LGPL-2.1-or-later · [许可](Licenses/libusb.txt) |
 
-`Licenses/Apache-2.0.txt` 随当前预览包提供。此清单不是最终法律审计结果；正式商业发布不得在 FFmpeg、SDL、libusb 的准确许可证和归属文件补齐前进行。
+[Apache License 2.0](Licenses/Apache-2.0.txt) 随包提供。FFmpeg 组件由 FFmpeg 项目贡献者开发，四个动态库均报告 LGPL version 2.1 or later。libusb 由 libusb 项目贡献者开发。第三方组件适用各自的许可。
 
+正式发布前仍需核对随附二进制对应的源代码和构建材料及其提供方式。

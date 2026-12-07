@@ -162,6 +162,7 @@ public sealed partial class MainViewModel
 
     private void NotifyPerformanceTestState()
     {
+        NotifyTasksState();
         OnPropertyChanged(nameof(IsPerformanceTestRunning));
         OnPropertyChanged(nameof(IsPerformanceTestStopping));
         OnPropertyChanged(nameof(CanStartPerformanceTest));

@@ -1,4 +1,4 @@
-﻿function Assert-ReleaseChildPath {
+function Assert-ReleaseChildPath {
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Path)
     $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
     $childPath = [IO.Path]::GetFullPath($Path)
@@ -22,9 +22,19 @@ function Remove-ReleaseStagingDirectory {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$StagingDirectory)
     try {
-        if (-not (Test-Path -LiteralPath $StagingDirectory -ErrorAction Stop)) { return }
-        Assert-ReleaseChildPath -Root $Root -Path $StagingDirectory
-        Remove-Item -LiteralPath $StagingDirectory -Recurse -Force -ErrorAction Stop
+        for ($attempt = 0; $attempt -lt 4; $attempt++) {
+            if (-not (Test-Path -LiteralPath $StagingDirectory -ErrorAction Stop)) { return }
+            Assert-ReleaseChildPath -Root $Root -Path $StagingDirectory
+            try {
+                Remove-Item -LiteralPath $StagingDirectory -Recurse -Force -ErrorAction Stop
+                return
+            }
+            catch [System.IO.IOException] {
+                # Windows can briefly report ERROR_DIR_NOT_EMPTY after deleting the last child.
+                if ($attempt -eq 3 -or ($_.Exception.HResult -band 0xffff) -ne 145) { throw }
+                Start-Sleep -Milliseconds (100 * (1 -shl $attempt))
+            }
+        }
     }
     catch {
         # Cleanup must never replace a build exception or turn a completed artifact into a failure.
@@ -73,7 +83,8 @@ function Get-RequiredReleaseFiles {
         'Tools\scrcpy.exe', 'Tools\scrcpy-server', 'Tools\scrcpy.png',
         'Tools\avcodec-62.dll', 'Tools\avformat-62.dll', 'Tools\avutil-60.dll',
         'Tools\libusb-1.0.dll', 'Tools\SDL3.dll', 'Tools\swresample-6.dll',
-        'Assets\AppIcon.ico', 'Licenses\Apache-2.0.txt', 'THIRD-PARTY-NOTICES.md',
+        'Microsoft.Graphics.Canvas.dll', 'Microsoft.Graphics.Canvas.Interop.dll',
+        'Assets\AppIcon.ico', 'Licenses\Apache-2.0.txt', 'Licenses\SDL3.txt', 'Licenses\libusb.txt', 'Licenses\FFmpeg.txt', 'THIRD-PARTY-NOTICES.md',
         'PRIVACY.md', 'FREE-USE-LICENSE.md', 'README.md'
     )
 }

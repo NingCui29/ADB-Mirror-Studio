@@ -10,7 +10,7 @@ public sealed class MainPageMarkupTests
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "MainPage.xaml.cs"));
         var start = source.IndexOf("var files = await picker.PickMultipleFilesAsync();", StringComparison.Ordinal);
         Assert.True(start >= 0);
-        var end = source.IndexOf("ViewModel.SetTransferFiles(files.Select(file => file.Path));", start, StringComparison.Ordinal);
+        var end = source.IndexOf("ViewModel.AppendTransferFiles(files.Select(file => file.Path));", start, StringComparison.Ordinal);
         Assert.True(end > start);
         Assert.Contains("if (_shutdown || files.Count == 0) return;", source[start..end]);
     }
@@ -70,7 +70,9 @@ public sealed class MainPageMarkupTests
 
         Assert.Contains("ChooseFile_Click", fileHandlers);
         Assert.Contains("PushFile_Click", fileHandlers);
-        Assert.Contains("ChooseDownloadDirectory_Click", fileHandlers);
+        Assert.Contains("RemoveTransferFile_Click", fileHandlers);
+        Assert.DoesNotContain("ChooseDownloadDirectory_Click", fileHandlers);
+        Assert.Contains("PickSingleFolderAsync()", MethodCode("PullRemoteFile_Click"), StringComparison.Ordinal);
         Assert.Contains("PullRemoteFile_Click", fileHandlers);
         Assert.DoesNotContain("ChooseAndInstallApk_Click", fileHandlers);
         Assert.Contains("ChooseAndInstallApk_Click", appHandlers);
@@ -104,13 +106,23 @@ public sealed class MainPageMarkupTests
         Assert.Contains("外观", labels);
         Assert.Contains("设备与镜像", labels);
         Assert.Contains("系统维护", labels);
-        Assert.Contains("版本与更新", labels);
-        Assert.Contains("本地数据与关于", labels);
+        Assert.Contains("正式发行版", labels);
+        Assert.Contains(ElementNamed("DiagnosticsCard").Descendants(Ui + "Button"),
+            button => (string?)button.Attribute("Click") == "CheckUpdates_Click");
+        Assert.Contains(ElementNamed("DeviceDetailsContent").Descendants(Ui + "Button"),
+            button => (string?)button.Attribute(Xaml + "Name") == "MirrorSettingsButton");
         Assert.Empty(ElementNamed("SettingsView").Descendants(Ui + "TabViewItem"));
         Assert.Equal(["Glass", "Light", "Dark"], ElementNamed("ThemeSelector").Elements(Ui + "RadioButton").Select(theme => (string?)theme.Attribute("Tag")));
+        var palette = XDocument.Load(FixturePath("MaterialTheme.xaml"));
+        string? Canvas(string theme) => (string?)palette.Descendants(Ui + "ResourceDictionary")
+            .Single(dictionary => (string?)dictionary.Attribute(Xaml + "Key") == theme)
+            .Elements(Ui + "SolidColorBrush")
+            .Single(brush => (string?)brush.Attribute(Xaml + "Key") == "SkySurfaceBrush").Attribute("Color");
+        Assert.Equal("#F6F3ED", Canvas("Light"));
+        Assert.Equal("#17181A", Canvas("Default"));
         Assert.Equal("True", (string?)ElementNamed("WarmThemeOption").Attribute("IsChecked"));
         Assert.Contains(ElementNamed("SettingsView").Descendants(Ui + "TextBlock"),
-            item => (string?)item.Attribute("Text") == "{Binding AppVersion}");
+            item => (string?)item.Attribute("Text") == "{Binding AppReleaseLabel}");
     }
 
     [Fact]
@@ -159,7 +171,7 @@ public sealed class MainPageMarkupTests
     public void DeviceCardShowsStatusImmediatelyAfterDeviceName()
     {
         var deviceName = Markup.Descendants(Ui + "TextBlock")
-            .Single(element => (string?)element.Attribute("Text") == "{Binding DisplayName}");
+            .Single(element => (string?)element.Attribute("Text") == "{Binding ModelLabel}");
         var row = deviceName.Parent ?? throw new InvalidDataException("设备名称缺少容器。");
         var bindings = row.Descendants(Ui + "TextBlock")
             .Select(element => (string?)element.Attribute("Text")
@@ -167,14 +179,17 @@ public sealed class MainPageMarkupTests
             .ToArray();
 
         Assert.Equal(
-            ["{Binding DisplayName}", "{Binding StateLabel}", "{Binding ConnectionLabel}"],
+            ["{Binding ModelLabel}", "{Binding StateLabel}", "{Binding ConnectionLabel}", "当前", "{Binding Serial}"],
             bindings);
     }
 
     [Fact]
-    public void DeviceHeaderOwnsUtilityActionsAndTargetedConnectionMenu()
+    public void DevicePickerOwnsUtilityActionsAndTargetedConnectionMenu()
     {
         var toolbar = ElementNamed("DeviceToolbar");
+        var picker = toolbar.Ancestors(Ui + "Button").Single();
+        Assert.Equal("DevicePickerButton", (string?)picker.Attribute(Xaml + "Name"));
+        Assert.Contains(toolbar.Ancestors(), element => element.Name == Ui + "Button.ContextFlyout");
         Assert.Equal("{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}}",
             (string?)toolbar.Attribute("Visibility"));
         var screenshot = toolbar.Elements(Ui + "Button")
@@ -208,6 +223,12 @@ public sealed class MainPageMarkupTests
                  })
         {
             var method = MethodCode(handler);
+            if (handler == "Disconnect_Click")
+            {
+                Assert.Contains("await ConfirmDisconnectAsync(serial)", method);
+                Assert.Contains("await ConfirmDisconnectAsync(details.Serial)", MethodCode("DeviceDetails_Click"));
+                method += MethodCode("ConfirmDisconnectAsync");
+            }
             Assert.Contains("GetCommandSerial(sender) is not { } serial", method, StringComparison.Ordinal);
             Assert.Contains("await dialog.ShowAsync()", method, StringComparison.Ordinal);
             Assert.Contains(execution, method, StringComparison.Ordinal);
@@ -227,7 +248,7 @@ public sealed class MainPageMarkupTests
             .Where(width => width is not null)
             .ToHashSet(StringComparer.Ordinal);
 
-        Assert.Contains("900", adaptiveWidths);
+        Assert.Contains("716", adaptiveWidths);
         Assert.Contains("0", adaptiveWidths);
         Assert.NotNull(ElementNamed("DeviceRail"));
         Assert.NotNull(ElementNamed("PageViews"));
@@ -370,7 +391,15 @@ public sealed class MainPageMarkupTests
         Assert.Contains("{Binding DdrFrequencyText}", bindings);
         Assert.Contains(performance.Ancestors(), element => (string?)element.Attribute(Xaml + "Name") == "PerformanceArea");
         Assert.DoesNotContain(WorkspaceArea("屏幕").Descendants(), element => (string?)element.Attribute(Xaml + "Name") == "PerformanceCard");
-        Assert.Contains("QuickMonitoring.IsExpanded", MethodCode("UpdatePerformanceMonitoring"), StringComparison.Ordinal);
+        Assert.Contains("ShouldPollQuickMetrics()", MethodCode("UpdatePerformanceMonitoring"), StringComparison.Ordinal);
+        Assert.Contains("ShouldPollQuickMetrics()", MethodCode("PerformanceTimer_Tick"), StringComparison.Ordinal);
+        var gate = MethodCode("ShouldPollQuickMetrics");
+        Assert.Equal("Grid", ElementNamed("QuickMonitoring").Name.LocalName);
+        Assert.Null(performance.Attribute("Style"));
+        Assert.Contains("HasSelectedDevice: true", gate, StringComparison.Ordinal);
+        Assert.Contains("PerformanceMonitoringEnabled: true", gate, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(_workspaceDialog?.Content, QuickMonitoring)", gate, StringComparison.Ordinal);
+        Assert.Contains("IsPerformanceTestRunning: false", gate, StringComparison.Ordinal);
         Assert.Equal("Collapsed", (string?)ElementNamed("PerformanceMetricsPanel").Attribute("Visibility"));
         Assert.Single(Markup.Descendants(Ui + "ToggleSwitch"), element =>
             (string?)element.Attribute("Toggled") == "PerformanceMonitoringToggle_Toggled");
@@ -427,10 +456,13 @@ public sealed class MainPageMarkupTests
         Assert.Equal("{Binding Endpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}",
             (string?)ElementNamed("EndpointBox").Attribute("Text"));
 
-        var pageCode = File.ReadAllText(FixturePath("MainPage.xaml.cs"));
+        var submit = MethodCode("WirelessConnection_Submit");
         var viewModelCode = File.ReadAllText(FixturePath("MainViewModel.cs"));
-
-        Assert.Contains("ViewModel.Endpoint = EndpointBox.Text?.Trim() ?? string.Empty;", pageCode, StringComparison.Ordinal);
+        var blank = submit.IndexOf("string.IsNullOrWhiteSpace(EndpointBox.Text)", StringComparison.Ordinal);
+        var read = submit.IndexOf(".Endpoint = EndpointBox.Text?.Trim() ?? string.Empty;", StringComparison.Ordinal);
+        var connect = submit.IndexOf(".ConnectAsync()", StringComparison.Ordinal);
+        Assert.True(blank >= 0 && blank < read && read < connect);
+        Assert.Contains("return;", submit[blank..read]);
         Assert.Contains("if (string.IsNullOrWhiteSpace(endpoint))", viewModelCode, StringComparison.Ordinal);
         Assert.Contains("StatusText = \"请输入设备 IP 地址和端口\";", viewModelCode, StringComparison.Ordinal);
         Assert.Contains("Endpoint = string.Empty;", viewModelCode, StringComparison.Ordinal);
@@ -519,9 +551,11 @@ public sealed class MainPageMarkupTests
         Assert.NotNull(ElementNamed("CommandSearchBox"));
         Assert.NotNull(ElementNamed("CommandListView"));
 
-        var accelerators = Markup.Root?.Element(Ui + "Page.KeyboardAccelerators")?.Elements(Ui + "KeyboardAccelerator");
-        Assert.NotNull(accelerators);
-        Assert.Contains(accelerators, acc => (string?)acc.Attribute("Key") == "K" && (string?)acc.Attribute("Modifiers") == "Control");
+        Assert.DoesNotContain(Markup.Descendants(Ui + "KeyboardAccelerator"),
+            acc => (string?)acc.Attribute("Key") == "K" && (string?)acc.Attribute("Modifiers") == "Control");
+        var code = File.ReadAllText(FixturePath("MainPage.xaml.cs"));
+        Assert.Contains("AddHandler(KeyDownEvent, new KeyEventHandler(MainPage_KeyDown), true)", code);
+        Assert.Matches(@"ctrlDown && e\.Key == VirtualKey\.K\)\s*\{\s*ToggleCommandPalette\(\);\s*e\.Handled = true;", code);
     }
 
     private static XDocument Markup => XDocument.Load(FixturePath("MainPage.xaml"));
@@ -542,6 +576,8 @@ public sealed class MainPageMarkupTests
     {
         var code = File.ReadAllText(FixturePath("MainPage.xaml.cs"));
         var declaration = code.IndexOf($" void {methodName}(", StringComparison.Ordinal);
+        if (declaration < 0) declaration = code.IndexOf($" Task {methodName}(", StringComparison.Ordinal);
+        if (declaration < 0) declaration = code.IndexOf($" bool {methodName}(", StringComparison.Ordinal);
         Assert.True(declaration >= 0, $"未找到方法 {methodName}。");
         var start = code.LastIndexOf('\n', declaration) + 1;
         var end = new[] { "\n    private ", "\n    protected ", "\n    public ", "\n    internal " }

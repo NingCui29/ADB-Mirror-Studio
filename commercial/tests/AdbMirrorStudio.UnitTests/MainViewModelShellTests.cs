@@ -5,11 +5,48 @@ namespace AdbMirrorStudio.UnitTests;
 public sealed partial class MainViewModelBehaviorTests
 {
     [Fact]
+    public async Task Shell_LateOutputAndClearStayWithTheOriginalDevice()
+    {
+        var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var model = Create(new FakeAdb { Shell = _ => completion.Task });
+        model.SelectedDeviceSerial = "first";
+        var pending = model.RunDeviceShellCommandAsync("first", "echo first");
+        model.SelectedDeviceSerial = "second";
+        completion.SetResult("only on first");
+        await pending;
+        Assert.Empty(model.ShellCommandHistory);
+        Assert.DoesNotContain("only on first", model.ShellOutput);
+        await model.RunDeviceShellCommandAsync("second", "echo second");
+        await model.ClearShellCommandHistoryAsync();
+        Assert.Empty(model.ShellCommandHistory);
+        model.SelectedDeviceSerial = "first";
+        Assert.Equal(["echo first"], model.ShellCommandHistory);
+        Assert.Contains("only on first", model.ShellOutput);
+        await model.ClearShellCommandHistoryAsync(allDevices: true);
+        Assert.False(model.HasAnyShellHistory);
+    }
+
+    [Fact]
+    public async Task Shell_RunRequiresAnOnlineTargetAndNonblankInput()
+    {
+        using var model = Create(new FakeAdb { Devices = [Device("device")] });
+        await model.RefreshAsync();
+        model.SelectedDeviceSerial = "device";
+        model.ShellCommand = "   ";
+        Assert.False(model.CanRunShellCommand);
+        model.ShellCommand = "getprop ro.build.version.release";
+        Assert.True(model.CanRunShellCommand);
+        model.SelectedDeviceSerial = null;
+        Assert.False(model.CanRunShellCommand);
+    }
+
+    [Fact]
     public async Task Shell_HostAdbInputShowsCorrectionWithoutExecutingOrBecomingBusy()
     {
         var adb = new FakeAdb();
         using var model = Create(adb);
 
+        model.SelectedDeviceSerial = "selected-device";
         await model.RunDeviceShellCommandAsync("selected-device", "adb shell pm list packages | findstr com.android");
 
         Assert.Empty(adb.ShellCommands);
@@ -54,11 +91,14 @@ public sealed partial class MainViewModelBehaviorTests
         using var reopened = Create(new FakeAdb(), settings: settings);
         await reopened.InitializeAsync();
 
+        reopened.SelectedDeviceSerial = "first-device";
         Assert.True(reopened.HasShellCommandHistory);
         Assert.Equal(50, reopened.ShellCommandHistory.Count);
-        Assert.Equal(["echo Command-3", "echo command-3", "echo command-50"], reopened.ShellCommandHistory.Take(3));
+        Assert.Equal(["echo command-50", "echo command-49", "echo command-48"], reopened.ShellCommandHistory.Take(3));
         Assert.Single(reopened.ShellCommandHistory, command => command == "echo command-3");
         Assert.DoesNotContain("echo command-0", reopened.ShellCommandHistory);
+        reopened.SelectedDeviceSerial = "second-device";
+        Assert.Equal(["echo Command-3", "echo command-3"], reopened.ShellCommandHistory);
         Assert.Empty(reopened.ShellCommand);
         Assert.Equal("尚未执行设备命令。", reopened.ShellOutput);
     }
@@ -68,6 +108,7 @@ public sealed partial class MainViewModelBehaviorTests
     {
         var adb = new FakeAdb();
         using var model = Create(adb);
+        model.SelectedDeviceSerial = "device";
         await model.RunDeviceShellCommandAsync("device", "getprop ro.product.model");
         await model.RunDeviceShellCommandAsync("device", "echo latest");
         model.ShellCommand = "unfinished";
@@ -104,14 +145,15 @@ public sealed partial class MainViewModelBehaviorTests
             await first.InitializeAsync();
             await second.InitializeAsync();
 
+            first.SelectedDeviceSerial = second.SelectedDeviceSerial = "device";
             await first.SetAutoRefreshAsync(false);
             await first.RunDeviceShellCommandAsync("device", "echo first");
             await second.RunDeviceShellCommandAsync("device", "echo second");
 
             var saved = await new JsonAppSettingsStore(path).LoadAsync();
             Assert.False(saved.AutoRefresh);
-            Assert.Equal(["echo second", "echo first"], saved.ShellCommandHistory);
-            Assert.Equal(saved.ShellCommandHistory, second.ShellCommandHistory);
+            Assert.Equal(["echo second", "echo first"], saved.ShellHistoryByDevice!["device"]);
+            Assert.Equal(saved.ShellHistoryByDevice!["device"], second.ShellCommandHistory);
         }
         finally { directory.Delete(recursive: true); }
     }
@@ -122,10 +164,10 @@ public sealed partial class MainViewModelBehaviorTests
         var completion = new TaskCompletionSource<string>();
         var settings = new FakeSettings();
         using var model = Create(new FakeAdb { Shell = _ => completion.Task }, settings: settings);
+        model.SelectedDeviceSerial = "device";
         model.ShellCommand = "unfinished";
-
         var run = model.RunDeviceShellCommandAsync("device", "getprop ro.product.model");
-        Assert.Equal(["getprop ro.product.model"], settings.Settings.ShellCommandHistory);
+        Assert.Equal(["getprop ro.product.model"], settings.Settings.ShellHistoryByDevice!["device"]);
 
         model.ClearShellOutput();
         Assert.True(model.HasShellCommandHistory);
@@ -139,7 +181,7 @@ public sealed partial class MainViewModelBehaviorTests
         await run;
 
         Assert.False(model.HasShellCommandHistory);
-        Assert.Empty(settings.Settings.ShellCommandHistory);
+        Assert.False(settings.Settings.ShellHistoryByDevice!.ContainsKey("device"));
         Assert.Equal("unfinished", model.ShellCommand);
         Assert.Contains("test-device", model.ShellOutput);
     }

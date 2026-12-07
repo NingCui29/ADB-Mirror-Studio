@@ -16,6 +16,73 @@ namespace AdbMirrorStudio.UnitTests;
 public sealed partial class MainViewModelBehaviorTests
 {
     [Fact]
+    public async Task Disconnect_RejectsChangedTargetAndBothKindsOfMirror()
+    {
+        const string serial = "192.168.1.10:5555";
+        var adb = new FakeAdb { Devices = [Device(serial) with { ConnectionKind = ConnectionKind.TcpIp }, Device("usb")] };
+        var mirrors = new FakeMirror();
+        using var model = Create(adb, mirrors);
+        await model.RefreshAsync();
+        model.SelectedDeviceSerial = "usb";
+        await model.DisconnectAsync(serial);
+        await model.DisconnectAsync("usb");
+        model.SelectedDeviceSerial = serial;
+        model.SetEmbeddedTargets([serial]);
+        await model.DisconnectAsync(serial);
+        model.SetEmbeddedTargets(["usb"]);
+        mirrors.ActiveSessions = [new MirrorSession("active", serial, MirrorSessionState.Running, 42, DateTimeOffset.UtcNow)];
+        await model.DisconnectAsync(serial);
+        Assert.Empty(adb.Disconnects);
+        mirrors.ActiveSessions = [];
+        await model.DisconnectAsync(serial);
+        Assert.Equal([serial], adb.Disconnects);
+    }
+
+    [Fact]
+    public async Task DownloadRetry_PreservesOriginalTargetAndDirectoryAcrossDeviceChanges()
+    {
+        var attempts = 0;
+        var adb = new FakeAdb
+        {
+            Devices = [Device("one"), Device("two")],
+            Pull = _ => ++attempts == 1 ? Task.FromException<string>(new IOException("unavailable")) : Task.FromResult("ok")
+        };
+        using var model = Create(adb);
+        await model.RefreshAsync();
+        model.SelectedDeviceSerial = "one";
+        model.RecordingPath = "one.mkv";
+        await model.PullRemoteFileAsync("one", "/sdcard/test.txt", "first");
+        var failed = Assert.IsType<DeviceDownloadTask>(model.LatestDownload);
+        Assert.Equal("unavailable", failed.Error);
+        model.SelectedDeviceSerial = "two";
+        Assert.False(model.IsRecordingEnabled);
+        model.LocalDownloadDirectory = "second";
+        await model.RetryDownloadAsync(failed);
+        Assert.Equal(2, adb.Pulls.Count);
+        Assert.All(adb.Pulls, call => Assert.Equal(("one", "/sdcard/test.txt", "first"), call));
+        Assert.Same(failed, Assert.Single(model.DownloadHistory));
+        Assert.Equal("first", model.LatestDownload?.Destination);
+        Assert.Equal("two", model.SelectedDeviceSerial);
+        adb.Devices = [Device("two")];
+        await model.RefreshAsync();
+        await model.RetryDownloadAsync(failed);
+        Assert.Equal(2, adb.Pulls.Count);
+    }
+
+    [Fact]
+    public void RecordingFailure_PreservesStartTimeAndDoesNotReportSuccess()
+    {
+        using var model = Create(new FakeAdb());
+        var started = DateTimeOffset.UtcNow.AddMinutes(-2);
+        model.AddEmbeddedRecording("one", "capture.mkv", started, "disk full");
+        var item = Assert.Single(model.Recordings);
+        Assert.Equal(started, item.StartedAt);
+        Assert.Equal("one", item.DeviceSerial);
+        Assert.Contains("disk full", item.Status);
+        Assert.NotNull(item.EndedAt);
+    }
+
+    [Fact]
     public async Task MirrorToolbar_ControlsAndScreenshotsStayWithTheirOwnSession()
     {
         var adb = new FakeAdb();
@@ -160,6 +227,7 @@ public sealed partial class MainViewModelBehaviorTests
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var adb = new FakeAdb { Shell = _ => completion.Task };
         using var model = Create(adb);
+        model.SelectedDeviceSerial = "device";
         var command = model.RunDeviceShellCommandAsync("device", "echo done");
 
         model.CancelDeviceShellCommand();
@@ -240,6 +308,104 @@ public sealed partial class MainViewModelBehaviorTests
         finally { File.Delete(first); File.Delete(second); }
     }
 
+    [Theory]
+    [InlineData(false, 50, 50)]
+    [InlineData(true, 50, 0)]
+    [InlineData(false, -1, 0)]
+    [InlineData(false, 101, 100)]
+    public async Task GlassAmount_RestoresPreferenceAndMigratesLegacyFlag(bool reduced, int saved, int expected)
+    {
+        Assert.Equal(100, AppSettings.Default.GlassTransparency);
+        var store = new FakeSettings { Settings = AppSettings.Default with
+        {
+            GlassTransparency = saved, ReduceGlassTransparency = reduced, AutoRefresh = false
+        }};
+        using var model = Create(new FakeAdb(), settings: store);
+        await model.InitializeAsync();
+        Assert.Equal(expected, model.GlassTransparency);
+        await model.SetGlassTransparencyAsync(72);
+        Assert.False(store.Settings.ReduceGlassTransparency);
+        Assert.Equal(72, store.Settings.GlassTransparency);
+        int writes = store.Saves.Count;
+        await model.SetGlassTransparencyAsync(72);
+        Assert.Equal(writes, store.Saves.Count);
+    }
+
+    [Fact]
+    public async Task SendButton_RetryOnlySendsTheFileThatFailed()
+    {
+        var first = Path.GetTempFileName();
+        var second = Path.GetTempFileName();
+        try
+        {
+            int attempt = 0;
+            var adb = new FakeAdb { Push = _ => ++attempt == 2
+                ? Task.FromException<string>(new IOException("write failed")) : Task.FromResult("ok") };
+            using var model = Create(adb);
+            model.AppendTransferFiles([first, second]);
+            await model.PushFileAsync("device");
+            Assert.Equal(second, Assert.Single(model.TransferQueue).Path);
+            Assert.Equal(first, Assert.Single(model.TransferHistory).Path);
+            await model.PushFileAsync("device");
+            Assert.Equal(new[] { first, second, second }, adb.Pushes);
+            Assert.Empty(model.TransferQueue);
+            Assert.Empty(model.TransferFilePath);
+            Assert.Equal(2, model.TransferHistory.Count);
+        }
+        finally { File.Delete(first); File.Delete(second); }
+    }
+
+    [Fact]
+    public async Task WirelessPairing_UsesDistinctPortsAndClearsOneTimeCode()
+    {
+        const string address = "192.0.2.1:37771";
+        var adb = new FakeAdb
+        {
+            Pair = (endpoint, code) =>
+            {
+                Assert.Equal("192.0.2.1:35553", endpoint);
+                Assert.Equal("123456", code);
+                return Task.FromResult("paired");
+            },
+            Connect = _ => Task.FromResult("connected"),
+            Devices = [Device(address) with { ConnectionKind = ConnectionKind.TcpIp }]
+        };
+        using var model = Create(adb);
+        model.Endpoint = address;
+        model.PairEndpoint = address;
+        model.PairingCode = "123456";
+        Assert.False(await model.PairAsync());
+        Assert.Empty(model.PairingCode);
+        model.PairEndpoint = "192.0.2.1:35553";
+        model.PairingCode = "123456";
+        Assert.True(await model.PairAsync());
+        Assert.Empty(model.PairingCode);
+        Assert.True(await model.ConnectAsync());
+        Assert.Equal(address, model.SelectedDeviceSerial);
+    }
+
+    [Fact]
+    public async Task Queue_AppendsDistinctFilesAndPreservesFinishedTasks()
+    {
+        var first = Path.GetTempFileName();
+        var second = Path.GetTempFileName();
+        try
+        {
+            using var model = Create(new FakeAdb());
+            model.AppendTransferFiles([first]);
+            model.AppendTransferFiles([first, second]);
+            Assert.Equal(new[] { first, second }, model.TransferQueue.Select(item => item.Path));
+            await model.PushFilesAsync("device");
+            model.AppendTransferFiles([second]);
+            Assert.Equal(second, Assert.Single(model.TransferQueue).Path);
+            model.ClearTransferFiles();
+            Assert.Empty(model.TransferQueue);
+            Assert.Empty(model.TransferFilePath);
+            Assert.Equal(2, model.TransferHistory.Count);
+        }
+        finally { File.Delete(first); File.Delete(second); }
+    }
+
     [Fact]
     public async Task Upload_RetryCancellationResetsPreviousCompletionFlags()
     {
@@ -288,6 +454,56 @@ public sealed partial class MainViewModelBehaviorTests
         Assert.False(model.IsTransferRunning);
         Assert.False(model.IsBusy);
         Assert.Contains("下载已取消", model.StatusText);
+    }
+
+    [Fact]
+    public async Task Update_CheckFailureClearsStaleOfferAndAllowsRetry()
+    {
+        var updates = new FakeUpdates();
+        using var model = Create(new FakeAdb(), updates: updates);
+        await model.CheckForUpdatesAsync();
+        Assert.True(model.CanDownloadAndInstallUpdate);
+
+        updates.CheckError = new IOException("offline");
+        await model.CheckForUpdatesAsync();
+        Assert.Null(model.AvailableUpdate);
+        Assert.False(model.CanDownloadAndInstallUpdate);
+        Assert.Contains("offline", model.UpdateStatusText);
+
+        updates.CheckError = null;
+        await model.CheckForUpdatesAsync();
+        Assert.True(model.CanDownloadAndInstallUpdate);
+    }
+
+    [Fact]
+    public async Task Update_CancelRejectsLateResultAndVerificationFailureCanRetry()
+    {
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var updates = new FakeUpdates { Download = pending.Task };
+        using var model = Create(new FakeAdb(), updates: updates);
+        await model.CheckForUpdatesAsync();
+        var offer = model.AvailableUpdate!;
+        var first = model.DownloadAndVerifyUpdateAsync(offer);
+        Assert.True(model.IsUpdateDownloading);
+        Assert.False(model.CanDownloadAndInstallUpdate);
+        model.CancelUpdateDownload();
+        Assert.True(updates.DownloadToken.IsCancellationRequested);
+        pending.SetResult("late.exe");
+        Assert.Null(await first);
+        Assert.Contains("已取消", model.UpdateStatusText);
+        Assert.True(model.CanDownloadAndInstallUpdate);
+
+        updates.Download = Task.FromException<string>(new InvalidDataException("SHA256 mismatch"));
+        Assert.Null(await model.DownloadAndVerifyUpdateAsync(offer));
+        Assert.Contains("SHA256 mismatch", model.UpdateStatusText);
+        Assert.True(model.CanDownloadAndInstallUpdate);
+        Assert.False(model.IsUpdateDownloading);
+
+        updates.Download = Task.FromResult("verified.exe");
+        Assert.Equal("verified.exe", await model.DownloadAndVerifyUpdateAsync(offer));
+        Assert.Equal(100d, model.UpdateDownloadProgress);
+        Assert.Contains("校验通过", model.UpdateStatusText);
+        Assert.False(model.IsBusy);
     }
 
     [Fact]
@@ -705,9 +921,17 @@ public sealed partial class MainViewModelBehaviorTests
     {
         public AppUpdateInfo Next { get; set; } = new("V1.0.0", "V2.0.0", true, "https://example.test/release", new("installer.exe", "https://example.test/installer", 1, new string('A', 64)), null);
         public AppUpdateInfo? Downloaded { get; private set; }
-        public Task<AppUpdateInfo> CheckAsync(CancellationToken cancellationToken = default) => Task.FromResult(Next);
+        public Exception? CheckError { get; set; }
+        public Task<string> Download { get; set; } = Task.FromResult("installer.exe");
+        public CancellationToken DownloadToken { get; private set; }
+        public Task<AppUpdateInfo> CheckAsync(CancellationToken cancellationToken = default) =>
+            CheckError is { } error ? Task.FromException<AppUpdateInfo>(error) : Task.FromResult(Next);
         public Task<string> DownloadInstallerAsync(AppUpdateInfo update, string destinationDirectory, IProgress<UpdateDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
-        { Downloaded = update; return Task.FromResult("installer.exe"); }
+        {
+            Downloaded = update;
+            DownloadToken = cancellationToken;
+            return Download;
+        }
         public Task<IDisposable> AcquireVerifiedInstallerAsync(AppUpdateInfo update, string installerPath, CancellationToken cancellationToken = default) => Task.FromResult<IDisposable>(new MemoryStream());
     }
 
@@ -765,8 +989,15 @@ public sealed partial class MainViewModelBehaviorTests
         public Task<IReadOnlyList<DeviceInfo>> GetDevicesAsync(CancellationToken cancellationToken = default) => GetDevices?.Invoke(cancellationToken) ?? Task.FromResult(Devices);
         public Task<IReadOnlyList<MdnsService>> DiscoverAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<MdnsService>>([]);
         public Task<string> ConnectAsync(string endpoint, CancellationToken cancellationToken = default) => Connect?.Invoke(cancellationToken) ?? throw new NotSupportedException();
-        public Task<string> PairAsync(string endpoint, string pairingCode, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DisconnectAsync(string serial, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Func<string, string, Task<string>>? Pair { get; init; }
+        public Task<string> PairAsync(string endpoint, string pairingCode, CancellationToken cancellationToken = default) =>
+            Pair?.Invoke(endpoint, pairingCode) ?? throw new NotSupportedException();
+        public List<string> Disconnects { get; } = [];
+        public Task DisconnectAsync(string serial, CancellationToken cancellationToken = default)
+        {
+            Disconnects.Add(serial);
+            return Task.CompletedTask;
+        }
         public Task RebootAsync(string serial, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<string> EnableTcpIpAsync(string serial, int port = 5555, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<string> InstallApkAsync(string serial, string apkPath, CancellationToken cancellationToken = default)
@@ -803,7 +1034,12 @@ public sealed partial class MainViewModelBehaviorTests
             return Screenshot?.Invoke(localPath) ?? Task.FromResult(localPath);
         }
         public Task<string> GetLogcatSnapshotAsync(string serial, int maxLines = 500, CancellationToken cancellationToken = default) => Logcat?.Invoke(serial, maxLines) ?? throw new NotSupportedException();
-        public Task<string> PullFileAsync(string serial, string remotePath, string localDirectory, CancellationToken cancellationToken = default) => Pull?.Invoke(cancellationToken) ?? throw new NotSupportedException();
+        public List<(string, string, string)> Pulls { get; } = [];
+        public Task<string> PullFileAsync(string serial, string remotePath, string localDirectory, CancellationToken cancellationToken = default)
+        {
+            Pulls.Add((serial, remotePath, localDirectory));
+            return Pull?.Invoke(cancellationToken) ?? throw new NotSupportedException();
+        }
         public Task<IReadOnlyList<InstalledApp>> GetInstalledAppsAsync(string serial, bool includeSystemApps = false, CancellationToken cancellationToken = default) => GetApps?.Invoke(cancellationToken) ?? Task.FromResult<IReadOnlyList<InstalledApp>>([new("loaded.app")]);
         public Task UninstallAppAsync(string serial, string packageName, CancellationToken cancellationToken = default)
         { Uninstalls.Add((serial, packageName)); return Task.CompletedTask; }

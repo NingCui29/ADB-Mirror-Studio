@@ -11,6 +11,7 @@ internal sealed class MirrorToolbarHost : IDisposable
     private readonly Action<MirrorSession, nint, int?> _invoke;
     private readonly DispatcherQueueTimer _timer;
     private readonly Dictionary<string, MirrorToolbarWindow> _windows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _retryAfter = new(StringComparer.Ordinal);
     private bool _disposed;
 
     public MirrorToolbarHost(DispatcherQueue dispatcher, IMirrorSessionManager sessions,
@@ -34,6 +35,8 @@ internal sealed class MirrorToolbarHost : IDisposable
     {
         if (_disposed) return;
         var running = _sessions.ActiveSessions.Where(session => session.State == MirrorSessionState.Running).ToArray();
+        foreach (var id in _retryAfter.Keys.ToArray())
+            if (!running.Any(session => session.Id == id)) _retryAfter.Remove(id);
         foreach (var id in _windows.Keys.ToArray())
         {
             if (!running.Any(session => session.Id == id)) RemoveWindow(id);
@@ -43,7 +46,7 @@ internal sealed class MirrorToolbarHost : IDisposable
         {
             if (_windows.TryGetValue(session.Id, out var toolbar))
             {
-                if (MirrorWindowNative.BelongsToProcess(toolbar.Owner, session.ProcessId))
+                if (toolbar.IsAttached && MirrorWindowNative.BelongsToProcess(toolbar.Owner, session.ProcessId))
                 {
                     toolbar.Follow(MirrorWindowNative.GetPlacement(toolbar.Owner));
                     continue;
@@ -51,10 +54,18 @@ internal sealed class MirrorToolbarHost : IDisposable
                 RemoveWindow(session.Id);
             }
 
+            if (_retryAfter.TryGetValue(session.Id, out var retry) && Environment.TickCount64 < retry) continue;
             var owner = _sessions.GetWindowHandle(session);
             if (!MirrorWindowNative.BelongsToProcess(owner, session.ProcessId)
                 || MirrorWindowNative.GetPlacement(owner) is not { } placement) continue;
             toolbar = new MirrorToolbarWindow(session, owner, _invoke);
+            if (!toolbar.IsAttached)
+            {
+                toolbar.Detach();
+                _retryAfter[session.Id] = Environment.TickCount64 + 1000;
+                continue;
+            }
+            _retryAfter.Remove(session.Id);
             _windows.Add(session.Id, toolbar);
             toolbar.Follow(placement);
         }
@@ -65,7 +76,7 @@ internal sealed class MirrorToolbarHost : IDisposable
 
     private void RemoveWindow(string id)
     {
-        if (_windows.Remove(id, out var window) && !window.IsClosed) window.Close();
+        if (_windows.Remove(id, out var window) && !window.IsClosed) window.Detach();
     }
 
     public void Dispose()
@@ -75,6 +86,7 @@ internal sealed class MirrorToolbarHost : IDisposable
         _sessions.SessionChanged -= OnSessionChanged;
         _timer.Stop();
         _timer.Tick -= OnTick;
+        _retryAfter.Clear();
         foreach (var id in _windows.Keys.ToArray()) RemoveWindow(id);
     }
 }

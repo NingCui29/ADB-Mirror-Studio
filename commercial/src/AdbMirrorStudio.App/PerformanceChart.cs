@@ -48,14 +48,7 @@ public sealed class PerformanceChart : Grid
         var dark = ActualTheme == ElementTheme.Dark;
         var secondary = Brush(dark ? ColorHelper.FromArgb(255, 165, 182, 199) : ColorHelper.FromArgb(255, 83, 103, 121));
         var grid = Brush(dark ? ColorHelper.FromArgb(255, 59, 75, 91) : ColorHelper.FromArgb(255, 205, 218, 230));
-        var accent = Brush(_metric switch
-        {
-            PerformanceMetric.Fps => dark ? ColorHelper.FromArgb(255, 245, 163, 200) : ColorHelper.FromArgb(255, 162, 63, 104),
-            PerformanceMetric.Gpu => dark ? ColorHelper.FromArgb(255, 194, 168, 255) : ColorHelper.FromArgb(255, 112, 76, 187),
-            PerformanceMetric.Ddr => dark ? ColorHelper.FromArgb(255, 243, 183, 109) : ColorHelper.FromArgb(255, 137, 81, 19),
-            PerformanceMetric.Memory => dark ? ColorHelper.FromArgb(255, 119, 213, 214) : ColorHelper.FromArgb(255, 8, 119, 124),
-            _ => dark ? ColorHelper.FromArgb(255, 139, 206, 255) : ColorHelper.FromArgb(255, 8, 123, 191)
-        });
+        var accent = Brush(SignalColor(_metric, dark));
         const double left = 40, top = 10;
         var width = ActualWidth - left - 12;
         var height = ActualHeight - top - (_timeAxis ? 23 : 9);
@@ -63,8 +56,10 @@ public sealed class PerformanceChart : Grid
         var peak = _samples.MaxBy(sample => sample.Value(_metric))?.Value(_metric) ?? 0;
         var max = _metric == PerformanceMetric.Fps ? Math.Max(60, Math.Ceiling(peak / 30) * 30) : 100;
 
+        var hasReadings = _samples.Any(sample => sample.Value(_metric).HasValue);
         for (var index = 0; index < 3; index++)
         {
+            if (index == 1 && !hasReadings) continue;
             var y = top + height * index / 2;
             AddLine(left, y, left + width, y, grid);
             var suffix = index == 0 ? (_metric == PerformanceMetric.Fps ? " FPS" : "%") : string.Empty;
@@ -72,7 +67,7 @@ public sealed class PerformanceChart : Grid
         }
         if (_timeAxis)
         {
-            var divisions = width >= 370 && seconds >= 4 ? 4 : 2;
+            var divisions = width >= 370 && seconds >= 4 ? 4 : seconds >= 2 && width >= 115 ? 2 : 1;
             for (var index = 0; index <= divisions; index++)
             {
                 var label = PerformanceMetrics.TimeLabel(_start + TimeSpan.FromSeconds(seconds * index / divisions));
@@ -102,7 +97,7 @@ public sealed class PerformanceChart : Grid
         if (_extreme is { } extreme && extreme.Value(_metric) is { } extremeValue)
             Mark(Position(extreme, extremeValue), accent, 7);
 
-        if (!_samples.Any(sample => sample.Value(_metric).HasValue))
+        if (!hasReadings)
         {
             var message = _samples.LastOrDefault()?.MissingReason(_metric) ?? "开始检测后查看趋势";
             AddLabel(message, left + 5, top + height / 2 - 8, secondary, width - 10);
@@ -120,6 +115,20 @@ public sealed class PerformanceChart : Grid
             else if (points is { Count: > 1 }) _canvas.Children.Add(new Polyline { Points = points, Stroke = accent, StrokeThickness = 2 });
             points = null;
         }
+    }
+
+    internal static Windows.UI.Color SignalColor(PerformanceMetric metric, bool dark, byte alpha = 255)
+    {
+        var rgb = metric switch
+        {
+            PerformanceMetric.Cpu => dark ? 0x89DABE : 0x147A64,
+            PerformanceMetric.Gpu => dark ? 0xB8ABFA : 0x5F53B7,
+            PerformanceMetric.Ddr => dark ? 0xE4BD6E : 0x886018,
+            PerformanceMetric.Memory => dark ? 0x8CBDF6 : 0x2B66AD,
+            PerformanceMetric.Fps => dark ? 0xEFA4C7 : 0xA54069,
+            _ => throw new ArgumentOutOfRangeException(nameof(metric))
+        };
+        return ColorHelper.FromArgb(alpha, (byte)(rgb >> 16), (byte)((rgb >> 8) & 255), (byte)(rgb & 255));
     }
 
     private static SolidColorBrush Brush(Windows.UI.Color color) => new(color);

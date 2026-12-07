@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using AdbMirrorStudio.App.Mirroring;
 using AdbMirrorStudio.Domain.Mirroring;
+using AdbMirrorStudio.Domain.Devices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,15 +21,24 @@ public sealed partial class MainPage
     private EmbeddedMirrorPlayback? _pointerMirror;
     private (int X, int Y) _lastMirrorPoint;
     private uint _mirrorPointerId;
+    private (int Width, int Height) _gestureSize;
     private bool _mirrorFullscreen;
     private bool _pickingMirrorRecording;
-    private Microsoft.UI.Xaml.Media.Brush? _normalMirrorToolbar;
+
 
     private void MirrorSelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == "SelectedDeviceSerial" && !_shutdown)
+        {
+            DeviceMoreButton.Flyout?.Hide();
+            DevicePickerButton.ContextFlyout?.Hide();
+            HideCommandPalette();
+        }
         if (args.PropertyName is "SelectedDeviceSerial" or "CanUseSelectedDevice" or "MirrorAudioEnabled")
             UpdateEmbeddedMirror();
-        if (args.PropertyName is "ActiveTaskCount" or "LatestDownload" or "IsPerformanceTestRunning" or "LastPerformanceReport")
+        if (args.PropertyName == "IsPerformanceTestRunning") UpdatePerformanceMonitoring();
+        if (args.PropertyName is "ActiveTaskCount" or "LatestDownload" or "IsPerformanceTestRunning" or "LastPerformanceReport"
+            or "PerformanceReports" or "PerformanceTestStatus" or "UpdateStatusText")
             ScheduleTaskRefresh();
     }
 
@@ -40,28 +50,64 @@ public sealed partial class MainPage
         foreach (var item in _embeddedMirrors.Values)
             item.SetAudioSelected(item == session && ViewModel?.MirrorAudioEnabled == true);
         var shown = _selectedSection == "screen" ? session : null;
+        bool returning = shown is not null && _shownMirror != shown;
         if (_shownMirror != shown)
         {
             ReleaseMirrorInput();
             _shownMirror = shown;
         }
-        var player = shown?.Player;
+        // Navigation hides the parent. Detaching the live player here can
+        // suspend Media Foundation and leave a stale frame when returning.
+        var player = session?.Player;
+        MirrorVideo.Visibility = player is null ? Visibility.Collapsed : Visibility.Visible;
         if (MirrorVideo.MediaPlayer != player) MirrorVideo.SetMediaPlayer(player);
+        if (returning && player is not null && shown!.Ready)
+        {
+            MirrorVideo.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_shutdown && _shownMirror == shown && shown.Player == player && !shown.Ended)
+                    shown.ResumeVideo();
+            });
+        }
         var ready = shown?.Ready == true && player is not null;
+        bool interactive = ready && shown is { ReadOnly: false };
+        if (!interactive || (_pointerMirror is not null && _pointerMirror.Size != _gestureSize)) ReleaseMirrorInput();
         if (!ready && _mirrorFullscreen) SetMirrorFullscreen(false);
         MirrorEmpty.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
-        MirrorInput.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
-        MirrorInput.IsTabStop = ready;
+        MirrorInput.Visibility = interactive ? Visibility.Visible : Visibility.Collapsed;
+        MirrorInput.IsTabStop = interactive;
         EmbeddedMirrorTools.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
-        AndroidMirrorTools.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
-        StopEmbeddedMirror.Visibility = session is not null && !session.Ended ? Visibility.Visible : Visibility.Collapsed;
-        MirrorActionButton.Visibility = session is null || session.Ended ? Visibility.Visible : Visibility.Collapsed;
+        AndroidMirrorTools.Visibility = interactive ? Visibility.Visible : Visibility.Collapsed;
+        bool online = ViewModel?.IsSelectedDeviceOnline == true;
+        bool connecting = session is { Ended: false };
+        var unavailable = ViewModel?.SelectedDeviceState switch
+        {
+            DeviceState.Unauthorized => ("未授权", "设备未授权", "请在设备上允许调试，然后刷新设备列表。"),
+            DeviceState.Recovery or DeviceState.Bootloader or DeviceState.Error =>
+                ("不可用", ViewModel.SelectedDeviceWarningTitle, ViewModel.SelectedDeviceWarningMessage),
+            null when ViewModel?.HasSelectedDevice != true =>
+                ("未选择", "未选择设备", "请选择在线设备，或连接新设备。"),
+            _ => ("离线", "设备离线", "请选择在线设备，或重新连接当前设备。")
+        };
+        StopEmbeddedMirror.Visibility = connecting && !_mirrorFullscreen ? Visibility.Visible : Visibility.Collapsed;
+        MirrorViewerToolbar.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        MirrorActionButton.Visibility = online && !connecting ? Visibility.Visible : Visibility.Collapsed;
         MirrorActionButton.IsEnabled = !_shutdown && ViewModel?.CanUseSelectedDevice == true;
-        MirrorRecordButton.Content = shown?.IsRecording == true ? "停止录屏" : "开始录屏";
-        MirrorStatus.Text = ready ? "镜像中" : session is { Ended: false } ? "正在连接" : string.Empty;
-        MirrorEmptyText.Text = session?.Error ?? (session is { Ended: false } ? "正在连接设备画面…"
-            : serial is null ? "选择设备以开始投屏" : ViewModel?.HasSelectedDeviceWarning == true
-            ? ViewModel.SelectedDeviceWarningMessage : "等待启动镜像");
+        bool recording = shown?.IsRecording == true;
+        MirrorRecordIcon.Glyph = recording ? "\uE71A" : "\uE7C8";
+        MirrorRecordLabel.Text = recording ? "结束录屏" : "开始录屏";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MirrorRecordButton, MirrorRecordLabel.Text);
+        MirrorStatus.Text = ready && !interactive
+            ? recording ? "只读 · 录制中" : "只读"
+            : recording ? "录制中" : ready ? "镜像中" : connecting ? "正在连接" : online ? "待启动" : unavailable.Item1;
+        var styles = Microsoft.UI.Xaml.Application.Current.Resources;
+        MirrorStatusBadge.Style = (Style)styles[recording ? "StudioRecordingBadgeStyle" : ready ? "StudioOnlineBadgeStyle" : "StudioStatusBadgeStyle"];
+        MirrorStatus.Style = (Style)styles[recording ? "StudioRecordingTextStyle" : "StudioBadgeTextStyle"];
+        MirrorRecordButton.Style = (Style)styles[recording ? "StudioStopRecordStyle" : "MaterialOutlinedButtonStyle"];
+        MirrorEmptyText.Text = !online && !connecting ? unavailable.Item2
+            : session?.Error ?? (connecting ? "正在连接设备画面…" : "镜像尚未启动");
+        MirrorEmptyHint.Text = unavailable.Item3;
+        MirrorEmptyHint.Visibility = !online && !connecting ? Visibility.Visible : Visibility.Collapsed;
         MirrorFrameInfo.Text = ready && shown is not null
             ? shown.Notice ?? $"{shown.Size.Width} × {shown.Size.Height}" : shown?.Notice ?? string.Empty;
     }
@@ -73,13 +119,13 @@ public sealed partial class MainPage
         if (current is not null)
         {
             current.Changed -= EmbeddedMirrorChanged;
-            current.RecordingSaved -= EmbeddedRecordingSaved;
+            current.RecordingFinished -= EmbeddedRecordingFinished;
         }
         var profile = model.MirrorProfiles.FirstOrDefault(item => item.Id == model.SelectedMirrorProfileId) ?? MirrorProfile.Balanced;
         var session = new EmbeddedMirrorPlayback(serial);
         _embeddedMirrors[serial] = session;
         session.Changed += EmbeddedMirrorChanged;
-        session.RecordingSaved += EmbeddedRecordingSaved;
+        session.RecordingFinished += EmbeddedRecordingFinished;
         session.Start(profile with { AudioEnabled = model.MirrorAudioEnabled });
         UpdateEmbeddedMirrorTaskCount();
         UpdateEmbeddedMirror();
@@ -87,15 +133,17 @@ public sealed partial class MainPage
 
     private void EmbeddedMirrorChanged(EmbeddedMirrorPlayback session)
     {
+        if (_shutdown || !_embeddedMirrors.TryGetValue(session.Serial, out var active) || active != session) return;
         UpdateEmbeddedMirrorTaskCount();
         ScheduleTaskRefresh();
         if (ViewModel?.SelectedDeviceSerial == session.Serial) UpdateEmbeddedMirror();
     }
 
     private void UpdateEmbeddedMirrorTaskCount() =>
-        ViewModel?.SetEmbeddedMirrorCount(_embeddedMirrors.Values.Count(item => !item.Ended));
+        ViewModel?.SetEmbeddedTargets(_embeddedMirrors.Values.Where(item => !item.Ended).Select(item => item.Serial));
 
-    private void EmbeddedRecordingSaved(string serial, string path) => ViewModel?.AddEmbeddedRecording(serial, path);
+    private void EmbeddedRecordingFinished(string serial, string path, DateTimeOffset startedAt, string? error) =>
+        ViewModel?.AddEmbeddedRecording(serial, path, startedAt, error);
 
     private async void EmbeddedMirrorStop_Click(object sender, RoutedEventArgs e)
     {
@@ -128,10 +176,41 @@ public sealed partial class MainPage
             if (file is not null && !_shutdown && _shownMirror == session && session.Ready)
                 session.StartRecording(file.Path);
         }
+        catch (Exception error)
+        {
+            if (!_shutdown) ViewModel?.SetStatus($"无法开始录屏：{error.Message}", InfoBarSeverity.Error);
+        }
         finally { _pickingMirrorRecording = false; }
     }
 
+    private void MirrorPattern_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (MirrorPattern is null) return;
+        // One dashed segment per row keeps the dot grid independent of the video frame rate.
+        var rows = new Microsoft.UI.Xaml.Media.GeometryGroup();
+        double end = Math.Floor((args.NewSize.Width - 10) / 16) * 16 + 9;
+        if (end < 9) return;
+        for (int y = 8; y < args.NewSize.Height - 1; y += 16)
+            rows.Children.Add(new Microsoft.UI.Xaml.Media.LineGeometry
+            {
+                StartPoint = new Windows.Foundation.Point(8, y),
+                EndPoint = new Windows.Foundation.Point(end, y)
+            });
+        MirrorPattern.Data = rows;
+    }
+
     private void MirrorFullscreen_Click(object sender, RoutedEventArgs e) => SetMirrorFullscreen(!_mirrorFullscreen);
+
+    private void ReserveFullscreenTools(object sender, SizeChangedEventArgs args)
+    {
+        if (_mirrorFullscreen) ReserveFullscreenToolsSpace(args.NewSize.Height);
+    }
+
+    private void ReserveFullscreenToolsSpace(double height)
+    {
+        // Keep the video and pointer coordinate system on the same unobscured rectangle.
+        MirrorScreen.Padding = new Thickness(0, 0, 0, Math.Max(44, height) + 24);
+    }
 
     private void SetMirrorFullscreen(bool enabled)
     {
@@ -150,27 +229,43 @@ public sealed partial class MainPage
         }
         MirrorLaunchCard.CornerRadius = new CornerRadius(enabled ? 0 : 12);
         MirrorLaunchCard.BorderThickness = new Thickness(enabled ? 0 : 1);
-        bool glassOverlay = enabled && app.MainWindow.Appearance == "Glass" && !app.MainWindow.ReduceGlassTransparency;
+        bool glassOverlay = enabled && app.MainWindow.UsesGlass && !app.MainWindow.ReduceGlassTransparency;
+        // At high transparency the black video stage determines the foreground contrast.
+        var bandTheme = glassOverlay && StudioPopupMaterial.Amount(app.MainWindow) >= 65
+            ? ElementTheme.Dark : ElementTheme.Default;
+        MirrorViewerHeader.RequestedTheme = bandTheme;
+        MirrorViewerToolbar.RequestedTheme = bandTheme;
         if (glassOverlay)
         {
-            _normalMirrorToolbar = MirrorViewerToolbar.Background;
-            MirrorViewerToolbar.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                Microsoft.UI.ColorHelper.FromArgb(224, 238, 244, 250));
+            MirrorViewerToolbar.SizeChanged += ReserveFullscreenTools;
+            ReserveFullscreenToolsSpace(MirrorViewerToolbar.ActualHeight);
+            MirrorViewerHeader.Background = StudioPopupMaterial.Create(StudioPopupMaterial.Amount(app.MainWindow), app.MainWindow.UsesDarkColors);
+            MirrorViewerToolbar.Background = StudioPopupMaterial.Create(StudioPopupMaterial.Amount(app.MainWindow), app.MainWindow.UsesDarkColors);
         }
-        else if (_normalMirrorToolbar is { } brush)
+        else
         {
-            MirrorViewerToolbar.Background = brush;
-            _normalMirrorToolbar = null;
+            MirrorViewerToolbar.SizeChanged -= ReserveFullscreenTools;
+            MirrorScreen.Padding = new Thickness(0);
+            MirrorViewerHeader.ClearValue(Grid.BackgroundProperty);
+            MirrorViewerToolbar.ClearValue(Grid.BackgroundProperty);
         }
         Grid.SetRow(MirrorViewerToolbar, glassOverlay ? 1 : 2);
         MirrorViewerToolbar.VerticalAlignment = glassOverlay ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
-        MirrorViewerToolbar.Margin = glassOverlay ? new Thickness(12, 0, 12, 12) : new Thickness(0);
-        MirrorViewerToolbar.CornerRadius = glassOverlay ? new CornerRadius(12) : new CornerRadius(0, 0, 11, 11);
-        MirrorViewerToolRow.Height = new GridLength(glassOverlay ? 0 : 44);
+        MirrorViewerToolbar.Margin = glassOverlay ? new Thickness(12, 0, 12, 11) : new Thickness(0);
+        MirrorViewerToolbar.CornerRadius = glassOverlay ? new CornerRadius(13) : new CornerRadius(0, 0, 11, 11);
+        MirrorViewerToolbar.BorderThickness = new Thickness(glassOverlay ? 1 : 0);
+        MirrorViewerToolbar.Padding = new Thickness(glassOverlay ? 8 : 10, 0, glassOverlay ? 8 : 10, 0);
+        MirrorViewerToolRow.Height = glassOverlay ? new GridLength(0) : GridLength.Auto;
+        MirrorViewerHeader.CornerRadius = enabled ? new CornerRadius(0) : new CornerRadius(11, 11, 0, 0);
+        MirrorViewerTitle.Text = enabled ? "全屏镜像" : "内嵌画面";
+        StopEmbeddedMirror.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         FullScreenViewer.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        MirrorFullscreenButton.Content = enabled ? "退出全屏" : "全屏";
+        MirrorFullscreenIcon.Glyph = enabled ? "\uE73F" : "\uE740";
+        MirrorFullscreenLabel.Text = enabled ? "退出全屏" : "全屏";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MirrorFullscreenButton, MirrorFullscreenLabel.Text);
         app.MainWindow.SetMirrorFullscreen(enabled);
         if (MirrorInput.IsTabStop) MirrorInput.Focus(FocusState.Programmatic);
+        else if (enabled) MirrorFullscreenButton.Focus(FocusState.Programmatic);
     }
 
     private void MirrorInput_PointerPressed(object sender, PointerRoutedEventArgs args)
@@ -182,6 +277,7 @@ public sealed partial class MainPage
         if (!MirrorInput.CapturePointer(args.Pointer)) return;
         _pointerMirror = mirror;
         _mirrorPointerId = args.Pointer.PointerId;
+        _gestureSize = mirror.Size;
         _lastMirrorPoint = point;
         args.Handled = true;
         _ = mirror.TouchAsync(0, point.X, point.Y);
@@ -190,17 +286,29 @@ public sealed partial class MainPage
     private void MirrorInput_PointerMoved(object sender, PointerRoutedEventArgs args)
     {
         if (_pointerMirror is not { } mirror || _mirrorPointerId != args.Pointer.PointerId) return;
-        if (!TryMirrorPoint(mirror, args.GetCurrentPoint(MirrorInput).Position, out var point, clamp: true)
-            || point == _lastMirrorPoint) return;
-        _lastMirrorPoint = point;
+        if (mirror.Size != _gestureSize)
+        {
+            ReleaseMirrorPointer();
+            return;
+        }
+        // WinUI may combine several samples into one routed move.
+        var samples = args.GetIntermediatePoints(MirrorInput);
+        bool newestFirst = samples.Count > 1 && samples[0].Timestamp > samples[^1].Timestamp;
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var sample = samples[newestFirst ? samples.Count - 1 - i : i];
+            if (!TryMirrorPoint(mirror, sample.Position, out var point, clamp: true)
+                || point == _lastMirrorPoint) continue;
+            _lastMirrorPoint = point;
+            _ = mirror.TouchAsync(2, point.X, point.Y);
+        }
         args.Handled = true;
-        _ = mirror.TouchAsync(2, point.X, point.Y);
     }
 
     private void MirrorInput_PointerReleased(object sender, PointerRoutedEventArgs args)
     {
         if (_pointerMirror is not { } mirror || _mirrorPointerId != args.Pointer.PointerId) return;
-        if (TryMirrorPoint(mirror, args.GetCurrentPoint(MirrorInput).Position, out var point, clamp: true))
+        if (mirror.Size == _gestureSize && TryMirrorPoint(mirror, args.GetCurrentPoint(MirrorInput).Position, out var point, clamp: true))
             _lastMirrorPoint = point;
         ReleaseMirrorPointer();
         args.Handled = true;
@@ -216,7 +324,9 @@ public sealed partial class MainPage
         var mirror = _pointerMirror;
         _pointerMirror = null;
         if (mirror is null) return;
-        _ = mirror.TouchAsync(1, _lastMirrorPoint.X, _lastMirrorPoint.Y);
+        var (width, height) = mirror.Size;
+        if (width > 0 && height > 0)
+            _ = mirror.TouchAsync(1, Math.Clamp(_lastMirrorPoint.X, 0, width - 1), Math.Clamp(_lastMirrorPoint.Y, 0, height - 1));
         MirrorInput.ReleasePointerCaptures();
     }
 
@@ -232,16 +342,9 @@ public sealed partial class MainPage
     private bool TryMirrorPoint(EmbeddedMirrorPlayback mirror, Windows.Foundation.Point point,
         out (int X, int Y) pixel, bool clamp = false)
     {
-        pixel = default;
         var (width, height) = mirror.Size;
-        if (width <= 0 || height <= 0) return false;
-        double scale = Math.Min(MirrorInput.ActualWidth / width, MirrorInput.ActualHeight / height);
-        if (scale <= 0) return false;
-        double x = (point.X - (MirrorInput.ActualWidth - width * scale) / 2) / scale;
-        double y = (point.Y - (MirrorInput.ActualHeight - height * scale) / 2) / scale;
-        if (!clamp && (x < 0 || y < 0 || x >= width || y >= height)) return false;
-        pixel = (Math.Clamp((int)x, 0, width - 1), Math.Clamp((int)y, 0, height - 1));
-        return true;
+        return MirrorCoordinates.TryMap(MirrorInput.ActualWidth, MirrorInput.ActualHeight,
+            width, height, point.X, point.Y, out pixel, clamp);
     }
 
     private async void MirrorBack_Click(object sender, RoutedEventArgs e) => await TapMirrorKeyAsync(4);
@@ -286,7 +389,7 @@ public sealed partial class MainPage
 
     private void MirrorInput_LostFocus(object sender, RoutedEventArgs args) => ReleaseMirrorInput();
 
-    private void ReleaseMirrorInput()
+    internal void ReleaseMirrorInput()
     {
         ReleaseMirrorPointer();
         if (_shownMirror is { } mirror)
