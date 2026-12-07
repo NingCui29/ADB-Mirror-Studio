@@ -20,15 +20,13 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 ### 工作区与外观
 
-以下界面说明对应当前源码；已发布安装包的功能与界面以对应版本的发行说明为准。
-
 [查看确认版交互原型](../docs/prototypes/mirror-studio-mirroring.html)
 
 - 左侧的设备选择器支持按名称、序列号、IP 或状态搜索。切换工作区时保持当前目标
 - 屏幕镜像在 Studio 内显示设备画面，提供键鼠控制、录屏、截图和全屏。画质预设和音频转发位于设置
 - 任务中心按状态展示镜像、录屏和文件传输任务
 - 成功提示以右下方浮层显示，5 秒后自动收起；错误、警告和处理中提示保留。右键提示可复制状态或打开诊断
-- 外观提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）。毛玻璃支持亮暗色调和 0–100% 透明度，默认 50%。窗口宽度小于 900 个逻辑像素时，设备与导航移到内容上方
+- 外观提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 100%），模糊度可调至 0–40 px（默认 40 px），设为 0 px 即关闭模糊。窗口宽度小于 900 个逻辑像素时，设备与导航移到内容上方
 
 ### 设备连接
 
@@ -105,7 +103,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 ### 诊断、设置与隐私
 
 - 检查随包 ADB、scrcpy、mDNS 服务和 PATH 版本冲突
-- 外观可在设置中切换，毛玻璃支持亮暗色调和 0–100% 透明度，默认 50%
+- 外观可在设置中切换，毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 100%），模糊度可调至 0–40 px（默认 40 px），设为 0 px 即关闭模糊
 - 每 5 秒自动刷新；无线连接历史仅保存在本机并始终由用户手动连接
 - 设置使用原子 JSON 写入，降低异常退出导致配置损坏的风险
 - 未处理异常写入本机崩溃日志
@@ -115,9 +113,11 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 ## 安装或便携运行
 
+[下载 Mirror Studio 3.0.0 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.0-2026.12.07)。两个安装包内容相同，带 ADB 前缀的文件供旧版自动更新使用。
+
 推荐安装方式：
 
-1. 下载与当前公开版本对应的 `ADB-Mirror-Studio-Setup-V主版本.次版本.修订版本-yyyy.MM.dd-win-x64.exe`。
+1. 下载与当前公开版本对应的 `Mirror-Studio-Setup-V主版本.次版本.修订版本-yyyy.MM.dd-win-x64.exe`。
 2. 双击安装程序，阅读隐私说明和免费使用许可。
 3. 选择安装目录；默认安装到当前用户的 `%LocalAppData%\Programs\ADB Mirror Studio`，无需管理员权限。
 4. 从开始菜单启动。覆盖安装时，安装器会请求当前安装目录中的应用正常退出。等待超时后，可确认强制关闭再继续安装，正在录制的文件可能不完整。升级会保留 `%LocalAppData%\AdbMirrorStudio` 中的设置。
@@ -125,7 +125,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 便携方式：
 
-1. 完整解压与当前公开版本对应的 `AdbMirrorStudio-V主版本.次版本.修订版本-yyyy.MM.dd-win-x64.zip`，不要直接在压缩包中运行。
+1. 完整解压与当前公开版本对应的 `Mirror-Studio-V主版本.次版本.修订版本-yyyy.MM.dd-win-x64.zip`，不要直接在压缩包中运行。
 2. 进入解压后的目录。
 3. 双击 `AdbMirrorStudio.App.exe`。
 4. 阅读首次运行说明并选择“同意并开始”。
@@ -347,7 +347,7 @@ commercial/
 
 ```text
 commercial\artifacts\release\
-  Mirror-Studio-V3.0.0-yyyy.MM.dd-win-x64.zip
+  AdbMirrorStudio-V3.0.0-yyyy.MM.dd-win-x64.zip
 ```
 
 生成安装版：
@@ -362,7 +362,7 @@ commercial\artifacts\release\
 
 ```text
 commercial\artifacts\installer\
-  Mirror-Studio-Setup-V3.0.0-yyyy.MM.dd-win-x64.exe
+  ADB-Mirror-Studio-Setup-V3.0.0-yyyy.MM.dd-win-x64.exe
 ```
 
 ## 第三方组件

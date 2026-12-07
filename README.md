@@ -13,12 +13,18 @@
 - [GitHub Release 和 SHA256](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.0-2026.12.07)
 - [下载安装版（推荐）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.0-2026.12.07/Mirror-Studio-Setup-V3.0.0-2026.12.07-win-x64.exe)
 - [下载便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.0-2026.12.07/Mirror-Studio-V3.0.0-2026.12.07-win-x64.zip)
+- [SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.0-2026.12.07/SHA256SUMS.txt) · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.0-2026.12.07/Mirror-Studio-V3.0.0-third-party-sources.zip)
 
-`V2.0.0` 和 `V2.0.1` 用户可在应用内检查 `V3.0.0` 更新，或下载新版安装包覆盖安装。支持完整版本号的客户端还可以识别同一基础版本的更新日期。
+从 2.x 升级时，可在「设置」中检查更新，或下载安装版覆盖安装，保留已有设置。发布页上以 `ADB-Mirror-Studio-Setup` 开头的安装包供旧版自动更新使用，与推荐安装包内容相同，任选一个即可。
 
-## 主要功能
+## 3.0 新变化
 
-以下界面说明对应当前源码；已发布安装包的功能与界面以对应版本的发行说明为准。
+- **屏幕镜像**　直接在主窗口操作手机，也可切换全屏或打开独立窗口。修复了从其他页面切回后画面卡住的问题。
+- **设备切换**　按在线、未授权和离线分组，支持搜索和键盘选择。
+- **外观**　在「设置 → 外观」中实时调整毛玻璃的透明度和模糊度。
+
+<details>
+<summary>展开完整功能列表</summary>
 
 [查看确认版交互原型](docs/prototypes/mirror-studio-mirroring.html)
 
@@ -46,10 +52,12 @@
 - 无需读取应用列表，直接按 Android 包名确认卸载
 - 指定目标设备的内置 ADB Shell 控制台，支持从历史列表或用 ↑ / ↓ 取回最近运行的命令
 - ADB、scrcpy、mDNS 与 PATH 冲突诊断
-- WinUI 3 提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）三种外观。毛玻璃支持亮暗色调和 0–100% 透明度，默认 50%
+- WinUI 3 提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）三种外观。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 100%），模糊度可调至 0–40 px（默认 40 px），设为 0 px 即关闭模糊
 - 支持 Per-Monitor V2 DPI 感知。窗口宽度小于 900 个逻辑像素时，设备和导航移到内容上方
 - 成功提示以右下方浮层显示，5 秒后自动收起；错误、警告和处理中提示保留
 - 检测 GitHub 新版本，在校验文件名、大小和 SHA256 后下载并启动安装程序
+
+</details>
 
 ## 系统要求
 
@@ -66,7 +74,7 @@
 
 1. 下载 `Mirror-Studio-Setup-V3.0.0-2026.12.07-win-x64.exe`。
 2. 核对上方 SHA256 后运行安装程序。
-3. 从开始菜单打开 ADB Mirror Studio。
+3. 从开始菜单打开 Mirror Studio。
 
 默认安装在当前用户目录，无需管理员权限。安装器支持覆盖升级和卸载，并默认保留本机设置。
 
@@ -160,6 +168,8 @@
 外部命令使用独立参数列表执行，不通过 shell 拼接；支持超时、取消和进程树清理。
 
 ## 文档
+
+- [V2.1.0-2026.11.27 发行说明](commercial/RELEASE-NOTES-V2.1.0-2026.11.27.md)
 
 - [V3.0.0-2026.12.07 发行说明](commercial/RELEASE-NOTES-V3.0.0-2026.12.07.md)
 - [V2.0.1-2026.11.25 发行说明](commercial/RELEASE-NOTES-V2.0.1-2026.11.25.md)
