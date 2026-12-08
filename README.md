@@ -8,20 +8,23 @@
 
 ## 下载
 
-当前发行版 `V3.0.1-2026.12.08`。
+当前发行版 **Mirror Studio 3.0.1**（`V3.0.1-2026.12.08`），适用于 Windows x64。
 
-- [GitHub Release 和 SHA256](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.1-2026.12.08)
-- [下载安装版（推荐）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-Setup-V3.0.1-2026.12.08-win-x64.exe)
-- [下载便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-V3.0.1-2026.12.08-win-x64.zip)
+- [安装版（推荐）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-Setup-V3.0.1-2026.12.08-win-x64.exe)
+- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-V3.0.1-2026.12.08-win-x64.zip)
+- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/ADB-Mirror-Studio-Setup-V3.0.1-2026.12.08-win-x64.exe)
 - [SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/SHA256SUMS.txt) · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-V3.0.1-third-party-sources.zip)
+- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.1-2026.12.08)
 
-从 2.x 升级时，可在「设置」中检查更新，或下载安装版覆盖安装，保留已有设置。发布页上以 `ADB-Mirror-Studio-Setup` 开头的安装包供旧版自动更新使用，与推荐安装包内容相同，任选一个即可。
+已安装旧版时，可在「设置 → 更新」中检查更新，也可直接覆盖安装并保留设置。兼容安装包与推荐安装包内容相同。
 
-## 3.0 新变化
+## 3.0.1 更新
 
-- **屏幕镜像**　直接在主窗口操作手机，也可切换全屏或打开独立窗口。修复了从其他页面切回后画面卡住的问题。
-- **设备切换**　按在线、未授权和离线分组，支持搜索和键盘选择。
-- **外观**　在「设置 → 外观」中实时调整毛玻璃的透明度和模糊度。
+- **屏幕镜像**　修复切回镜像页时内嵌画面停在旧帧的问题。
+- **毛玻璃外观**　改善亮色和深色下菜单、下拉选项、弹窗及镜像工具栏的可读性。模糊度改为百分比显示。
+- **文件下载**　目标位置已有同名文件时停止下载，保留本地文件。
+- **卸载**　默认保留本机设置和性能检测报告，可分别选择删除。
+- **应用内更新**　下载安装包连续 30 秒未收到数据时，清理未完成的下载并提示重试。
 
 <details>
 <summary>展开完整功能列表</summary>
@@ -76,7 +79,7 @@
 2. 核对上方 SHA256 后运行安装程序。
 3. 从开始菜单打开 Mirror Studio。
 
-默认安装在当前用户目录，无需管理员权限。安装器支持覆盖升级和卸载，并默认保留本机设置。
+默认安装在当前用户目录，无需管理员权限。覆盖安装保留现有设置。静默卸载也会保留设置和性能检测报告。
 
 ### 便携版
 
@@ -169,10 +172,9 @@
 
 ## 文档
 
-- [V2.1.0-2026.11.27 发行说明](commercial/RELEASE-NOTES-V2.1.0-2026.11.27.md)
-
 - [V3.0.1-2026.12.08 发行说明](commercial/RELEASE-NOTES-V3.0.1-2026.12.08.md)
 - [V3.0.0-2026.12.07 发行说明](commercial/RELEASE-NOTES-V3.0.0-2026.12.07.md)
+- [V2.1.0-2026.11.27 发行说明](commercial/RELEASE-NOTES-V2.1.0-2026.11.27.md)
 - [V2.0.1-2026.11.25 发行说明](commercial/RELEASE-NOTES-V2.0.1-2026.11.25.md)
 - [V2.0.0 发行说明](commercial/RELEASE-NOTES-V2.0.0.md)
 - [V2.0.0 发布验收](commercial/DEVICE-QA-V2.0.0.md)

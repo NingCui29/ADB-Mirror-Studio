@@ -109,7 +109,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 - 未处理异常写入本机崩溃日志
 - 默认不包含遥测、广告 SDK 或自动日志上传
 - 首次运行展示设备权限和数据使用说明
-- 通过公开 GitHub Release 检查免费更新；可在应用内下载 Windows x64 安装包，校验 GitHub 资产大小与 SHA256 后启动安装
+- 通过公开 GitHub Release 检查更新。应用内下载 Windows x64 安装包时会校验文件大小和 SHA-256。连续 30 秒未收到数据时，应用会清理未完成的下载并提示重试。
 
 ## 安装或便携运行
 
@@ -121,7 +121,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 2. 双击安装程序，阅读隐私说明和免费使用许可。
 3. 选择安装目录；默认安装到当前用户的 `%LocalAppData%\Programs\ADB Mirror Studio`，无需管理员权限。
 4. 从开始菜单启动。覆盖安装时，安装器会请求当前安装目录中的应用正常退出。等待超时后，可确认强制关闭再继续安装，正在录制的文件可能不完整。升级会保留 `%LocalAppData%\AdbMirrorStudio` 中的设置。
-5. 可从 Windows“已安装的应用”或开始菜单卸载；交互式卸载时可选择是否一并删除本机设置和崩溃日志。
+5. 可从 Windows“已安装的应用”或开始菜单卸载。交互式卸载时可分别选择是否删除本机设置及相关数据、是否删除性能检测报告，两项默认保留。静默卸载保留这些数据。
 
 便携方式：
 
@@ -130,7 +130,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 3. 双击 `AdbMirrorStudio.App.exe`。
 4. 阅读首次运行说明并选择“同意并开始”。
 
-若 Windows SmartScreen 显示“未知发布者”，请先核对发布渠道提供的 SHA256。当前便携包尚未配置正式代码签名；后续签名不会成为任何功能的付费条件。
+当前安装程序尚未配置代码签名。若 Windows SmartScreen 显示“未知发布者”，请先核对发布页提供的 SHA-256。
 
 安装版与便携版共享 `%LOCALAPPDATA%\AdbMirrorStudio` 设置目录。Windows App SDK 的应用身份边界可能允许两者同时运行，请勿并行启动两种分发版本。
 
