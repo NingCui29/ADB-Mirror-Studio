@@ -80,13 +80,13 @@
     #studio-redesign .s-icon { display: inline-grid; place-items: center; }
     #studio-redesign .s-icon:empty::after { content: attr(data-fallback); font: 16px/1 "Segoe UI Symbol", sans-serif; }
     #studio-redesign .s-window { position: relative; min-width: 0; background: var(--canvas); border: 1px solid var(--edge); border-radius: var(--window-radius); overflow: clip; }
-    #studio-redesign .s-titlebar { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 17px; background: var(--rail); border-bottom: 1px solid var(--edge); }
+    #studio-redesign .s-titlebar { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 17px; background: transparent; border-bottom: 1px solid var(--edge); }
     #studio-redesign .s-brand, #studio-redesign .s-inline { display: flex; align-items: center; gap: 9px; min-width: 0; }
     #studio-redesign .s-brand strong { font-size: 15px; font-weight: 680; letter-spacing: -.015em; }
     #studio-redesign .s-mark { display: grid; place-items: center; width: 31px; height: 31px; flex: none; border-radius: 8px; background: transparent; }
     #studio-redesign .s-demo { color: var(--muted); font-size: 11px; }
     #studio-redesign .s-shell { display: grid; grid-template-columns: 194px minmax(0,1fr); grid-template-rows: minmax(0,1fr); min-width: 0; block-size: 663px; }
-    #studio-redesign .s-rail { display: flex; flex-direction: column; min-width: 0; gap: 19px; padding: 16px 11px 13px; background: var(--rail); border-right: 1px solid var(--edge); }
+    #studio-redesign .s-rail { display: flex; flex-direction: column; min-width: 0; gap: 19px; padding: 16px 11px 13px; background: transparent; border-right: 1px solid var(--edge); }
     #studio-redesign .s-group-head { padding: 0 5px 6px; min-height: 31px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     #studio-redesign .s-caption { color: var(--muted); font-size: 11px; font-weight: 620; }
     #studio-redesign .s-rail-group, #studio-redesign .s-stack { display: grid; gap: 5px; min-width: 0; }
@@ -336,11 +336,13 @@
       --panel: light-dark(#f6fcff24,#c2e5fb10);
       --button-face: light-dark(#f6fcff4d,#c2e5fb26);
       --glass-controls-fill: transparent;
-      --rail: light-dark(#2034440d,#daeefa0d);
+      --rail: transparent;
       --raised: light-dark(#20344415,#daeefa18);
       --tint: light-dark(#087BBF29,#8BCEFF30);
       --edge: light-dark(#1a303d42,#cbe1ef45);
-      --muted: light-dark(#26363e,#dce7eb);
+      --muted: light-dark(#1b3038,#f1f6fa);
+      --subtle: var(--muted);
+      --accent-text: light-dark(#00466f,#c8e9ff);
       --success-tint: light-dark(#10704b21,#48ca9626);
     }
     #studio-redesign[data-theme="glass"][data-reduce-glass="false"] .s-window .s-nav[aria-current="page"] {
@@ -361,14 +363,6 @@
       #studio-redesign[data-theme="glass"] .s-toast { --glass-tint: color-mix(in srgb, var(--canvas) 72%, var(--glass-dialog-fill)); }
       #studio-redesign[data-theme="glass"] .s-viewer-tools { --glass-tint: var(--glass-controls-fill); }
       #studio-redesign[data-theme="glass"] .s-modal::backdrop { background: var(--modal-scrim,#263D542E); }
-    }
-    #studio-redesign[data-theme="glass"][data-dark-stage="true"] .s-fullscreen-surface :is(.s-viewer-head,.s-viewer-tools) {
-      color-scheme: dark;
-      --text: #F0F1F3;
-      --muted: #B4B5BA;
-      --button-face: #36383E;
-      --edge: #3E4046;
-      color: var(--text);
     }
     #studio-redesign[data-theme="glass"][data-reduce-glass="false"] .s-fullscreen-surface .s-viewer-head { background: var(--glass-controls-fill); }
     #studio-redesign[data-theme="glass"] .s-fullscreen-surface .s-viewer { position: relative; }
@@ -455,6 +449,36 @@
     }
     @media (pointer: fine) {
       #studio-redesign .s-report-trend .s-button { min-height: 25px; padding-block: 3px; }
+    }
+    /* Invert around a narrow contrast
+       transfer to match the native per-channel ranges .00–.34 and .66–1.00. */
+    #studio-redesign[data-theme="glass"] {
+      --subtle: #1b3038;
+      --glass-filter: var(--glass-blur, blur(40px)) saturate(1.35) invert(1) brightness(.34) invert(1);
+      --glass-dialog-fill: var(--glass-window-fill);
+      --glass-controls-fill: var(--glass-window-fill);
+    }
+    #studio-redesign[data-theme="glass"][data-glass-tone="dark"] {
+      --subtle: #f1f6fa;
+      --glass-filter: var(--glass-blur, blur(40px)) saturate(1.35) brightness(.34);
+      --glass-dialog-fill: var(--glass-window-fill);
+      --glass-controls-fill: var(--glass-window-fill);
+    }
+    #studio-redesign[data-theme="glass"][data-reduce-glass="false"] :is(.s-modal,.s-toast,.s-fullscreen-surface .s-viewer-tools,.s-fullscreen-surface .s-viewer-head) {
+      background: var(--glass-window-fill);
+      backdrop-filter: var(--glass-filter);
+    }
+    @supports (appearance: base-select) {
+      #studio-redesign[data-theme="glass"] select,
+      #studio-redesign[data-theme="glass"] select::picker(select) { appearance: base-select; }
+      #studio-redesign[data-theme="glass"] select::picker(select) {
+        background: var(--glass-window-fill);
+        backdrop-filter: var(--glass-filter);
+        color: var(--text);
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        padding: 4px;
+      }
     }
   </style>
   <!-- Preview photograph by Daniel Seßler, Unsplash: https://unsplash.com/photos/HlF4iSrytuY -->
@@ -633,8 +657,7 @@
         const stageContent = session ? deviceScreen() : '<div class="s-stage-empty">' +
           icon(online ? 'monitor' : 'circle-off','▣') + '<strong>' + (online ? '镜像尚未启动' : '设备' + deviceStatus(device())) + '</strong>' +
           (online ? button('mirror',icon('play','▶') + '开始镜像','s-primary') : device().unauthorized ? '<p>请在设备上允许调试，然后刷新设备列表。</p>' : '<p>请选择在线设备，或重新连接当前设备。</p>') + '</div>';
-        const header = '<header class="s-viewer-head s-row s-between"><div class="s-inline"><h2>' +
-          (expanded ? '全屏镜像' : '内嵌画面') + '</h2>' +
+        const header = '<header class="s-viewer-head s-row s-between"><div class="s-inline">' +
           (session ? pill(session.recording ? '录制中' : '镜像中',session.recording ? 'warn' : 'ok') : pill(online ? '待启动' : deviceStatus(device()))) +
           '</div><div class="s-row"><span class="s-meta">' + esc(device().name) + '</span>' + stop + '</div></header>';
         const toolbar = session ? mirrorTools(session,expanded) : '';
@@ -1114,7 +1137,7 @@
             '</small></span></label>').join('') + '</div></fieldset>' + (state.theme === 'glass'
               ? '<div class="s-settings-row"><span>毛玻璃色调</span>' +
                 switcher('glassTone',[['system','跟随系统'],['light','亮色'],['dark','深色']],state.glassTone) +
-                '</div><label class="s-settings-row"><span>模糊度<small class="s-meta" style="display:block">0 表示不模糊</small></span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃模糊度" data-field="glassBlur" min="0" max="40" step="1" style="width:180px;touch-action:pan-y" value="' + state.glassBlur + '"><output style="width:46px;text-align:right">' + state.glassBlur + ' px</output></span></label><label class="s-settings-row"><span>透明度</span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃透明度" data-field="glassAmount" min="0" max="100" step="any" style="width:180px;touch-action:pan-y" value="' + state.glassAmount + '"><output style="width:46px;text-align:right">' + state.glassAmount + '%</output></span></label>' : '');
+                '</div><label class="s-settings-row"><span>模糊度<small class="s-meta" style="display:block">从轻微到强烈</small></span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃模糊度" data-field="glassBlur" min="0" max="100" step="1" style="width:180px;touch-action:pan-y" value="' + Math.round((state.glassBlur - 10) / 0.3) + '"><output style="width:46px;text-align:right">' + Math.round((state.glassBlur - 10) / 0.3) + '%</output></span></label><label class="s-settings-row"><span>透明度</span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃透明度" data-field="glassAmount" min="0" max="100" step="any" style="width:180px;touch-action:pan-y" value="' + state.glassAmount + '"><output style="width:46px;text-align:right">' + state.glassAmount + '%</output></span></label>' : '');
         const preferences = '<section><h2>设备与镜像</h2>' +
           '<label class="s-settings-row"><span>自动刷新设备</span><input type="checkbox" data-field="autoScan"' + (state.autoScan ? ' checked' : '') + '></label>' +
           '<label class="s-settings-row"><span>默认镜像预设</span>' +
@@ -1492,18 +1515,15 @@
       let glassFrame = 0;
       function applyGlassAmount() {
         glassFrame = 0;
-        root.style.setProperty('--glass-filter', state.glassBlur ? 'blur(' + state.glassBlur + 'px)' : 'none');
+        root.style.setProperty('--glass-blur', 'blur(' + state.glassBlur + 'px)');
         root.dataset.reduceGlass = String(state.glassAmount === 0);
-        root.dataset.darkStage = String(state.glassAmount >= 65);
         root.style.setProperty('--glass-alpha', String(1 - state.glassAmount / 100));
-        const scrim = resolvedTone() === 'dark' ? '23 24 26' : '246 243 237';
-        root.style.setProperty('--modal-scrim', state.glassAmount > 50
-          ? 'rgb(' + scrim + ' / ' + (state.glassAmount - 50) * 4.6 / 255 + ')' : '#263D542E');
+        root.style.setProperty('--modal-scrim', 'transparent');
       }
       root.addEventListener('input',(event) => {
         if (event.target.dataset.field === 'glassBlur') {
-          state.glassBlur = event.target.valueAsNumber;
-          event.target.nextElementSibling.textContent = state.glassBlur + ' px';
+          state.glassBlur = 10 + event.target.valueAsNumber * 0.3;
+          event.target.nextElementSibling.textContent = event.target.value + '%';
           if (!glassFrame) glassFrame = requestAnimationFrame(applyGlassAmount);
           return;
         }
@@ -1605,7 +1625,7 @@
         if (['live','report'].includes(selection?.performance)) state.performance = selection.performance;
         if (appearances.some(([key]) => key === theme)) state.theme = theme;
         if (['system','light','dark'].includes(saved?.privateContent?.glassTone)) state.glassTone = saved?.privateContent?.glassTone;
-        if (Number.isFinite(saved?.privateContent?.glassBlur)) state.glassBlur = Math.max(0, Math.min(40, saved.privateContent.glassBlur));
+        if (Number.isFinite(saved?.privateContent?.glassBlur)) state.glassBlur = Math.max(10, Math.min(40, saved.privateContent.glassBlur));
         if (Number.isFinite(saved?.privateContent?.glassAmount)) state.glassAmount = Math.max(0, Math.min(100, saved.privateContent.glassAmount));
         if (saved?.privateContent?.reduceGlass === true) state.glassAmount = 0;
       }

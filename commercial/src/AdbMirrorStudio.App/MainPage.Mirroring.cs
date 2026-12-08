@@ -50,26 +50,15 @@ public sealed partial class MainPage
         foreach (var item in _embeddedMirrors.Values)
             item.SetAudioSelected(item == session && ViewModel?.MirrorAudioEnabled == true);
         var shown = _selectedSection == "screen" ? session : null;
-        bool returning = shown is not null && _shownMirror != shown;
         if (_shownMirror != shown)
         {
             ReleaseMirrorInput();
             _shownMirror = shown;
         }
-        // Navigation hides the parent. Detaching the live player here can
-        // suspend Media Foundation and leave a stale frame when returning.
-        var player = session?.Player;
-        MirrorVideo.Visibility = player is null ? Visibility.Collapsed : Visibility.Visible;
-        if (MirrorVideo.MediaPlayer != player) MirrorVideo.SetMediaPlayer(player);
-        if (returning && player is not null && shown!.Ready)
-        {
-            MirrorVideo.DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!_shutdown && _shownMirror == shown && shown.Player == player && !shown.Ended)
-                    shown.ResumeVideo();
-            });
-        }
-        var ready = shown?.Ready == true && player is not null;
+        var source = session?.Source;
+        if (MirrorVideo.Source != source) MirrorVideo.Source = source;
+        MirrorVideo.Visibility = source is null ? Visibility.Collapsed : Visibility.Visible;
+        bool ready = shown?.Ready == true && source is not null;
         bool interactive = ready && shown is { ReadOnly: false };
         if (!interactive || (_pointerMirror is not null && _pointerMirror.Size != _gestureSize)) ReleaseMirrorInput();
         if (!ready && _mirrorFullscreen) SetMirrorFullscreen(false);
@@ -201,6 +190,12 @@ public sealed partial class MainPage
 
     private void MirrorFullscreen_Click(object sender, RoutedEventArgs e) => SetMirrorFullscreen(!_mirrorFullscreen);
 
+    private void ApplyFullscreenMaterial(MainWindow window)
+    {
+        MirrorViewerHeader.Background = StudioPopupMaterial.Create(window.UsesDarkColors);
+        MirrorViewerToolbar.Background = StudioPopupMaterial.Create(window.UsesDarkColors);
+    }
+
     private void ReserveFullscreenTools(object sender, SizeChangedEventArgs args)
     {
         if (_mirrorFullscreen) ReserveFullscreenToolsSpace(args.NewSize.Height);
@@ -229,18 +224,17 @@ public sealed partial class MainPage
         }
         MirrorLaunchCard.CornerRadius = new CornerRadius(enabled ? 0 : 12);
         MirrorLaunchCard.BorderThickness = new Thickness(enabled ? 0 : 1);
-        bool glassOverlay = enabled && app.MainWindow.UsesGlass && !app.MainWindow.ReduceGlassTransparency;
-        // At high transparency the black video stage determines the foreground contrast.
-        var bandTheme = glassOverlay && StudioPopupMaterial.Amount(app.MainWindow) >= 65
-            ? ElementTheme.Dark : ElementTheme.Default;
+        bool glassOverlay = enabled && app.MainWindow.UsesGlass && app.MainWindow.SystemEffectsEnabled;
+        var bandTheme = glassOverlay
+            ? (app.MainWindow.UsesDarkColors ? ElementTheme.Dark : ElementTheme.Light)
+            : ElementTheme.Default;
         MirrorViewerHeader.RequestedTheme = bandTheme;
         MirrorViewerToolbar.RequestedTheme = bandTheme;
         if (glassOverlay)
         {
             MirrorViewerToolbar.SizeChanged += ReserveFullscreenTools;
             ReserveFullscreenToolsSpace(MirrorViewerToolbar.ActualHeight);
-            MirrorViewerHeader.Background = StudioPopupMaterial.Create(StudioPopupMaterial.Amount(app.MainWindow), app.MainWindow.UsesDarkColors);
-            MirrorViewerToolbar.Background = StudioPopupMaterial.Create(StudioPopupMaterial.Amount(app.MainWindow), app.MainWindow.UsesDarkColors);
+            ApplyFullscreenMaterial(app.MainWindow);
         }
         else
         {
@@ -257,7 +251,6 @@ public sealed partial class MainPage
         MirrorViewerToolbar.Padding = new Thickness(glassOverlay ? 8 : 10, 0, glassOverlay ? 8 : 10, 0);
         MirrorViewerToolRow.Height = glassOverlay ? new GridLength(0) : GridLength.Auto;
         MirrorViewerHeader.CornerRadius = enabled ? new CornerRadius(0) : new CornerRadius(11, 11, 0, 0);
-        MirrorViewerTitle.Text = enabled ? "全屏镜像" : "内嵌画面";
         StopEmbeddedMirror.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         FullScreenViewer.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         MirrorFullscreenIcon.Glyph = enabled ? "\uE73F" : "\uE740";

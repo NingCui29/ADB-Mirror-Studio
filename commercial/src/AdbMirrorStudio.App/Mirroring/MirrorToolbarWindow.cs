@@ -81,14 +81,14 @@ internal sealed partial class MirrorToolbarWindow : Window
         {
             bool dark = mainWindow?.UsesDarkColors == true;
             root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
-            bool glass = mainWindow is { UsesGlass: true, SystemEffectsEnabled: true, ReduceGlassTransparency: false }
+            bool glass = mainWindow is { UsesGlass: true, SystemEffectsEnabled: true }
                 && Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported();
             if (glass && (SystemBackdrop is not StudioWindowBackdrop backdrop || backdrop.IsDark != dark))
-                SystemBackdrop = new StudioWindowBackdrop(dark, mainWindow!.GlassTransparency, mainWindow.GlassBlur, WindowNative.GetWindowHandle(this));
+                SystemBackdrop = new StudioWindowBackdrop(dark, StudioPopupMaterial.Amount(mainWindow!), mainWindow!.GlassBlur, WindowNative.GetWindowHandle(this));
             else if (glass && SystemBackdrop is StudioWindowBackdrop current)
             {
-                current.SetTransparency(mainWindow!.GlassTransparency);
-                current.SetBlur(mainWindow.GlassBlur);
+                current.SetTransparency(StudioPopupMaterial.Amount(mainWindow!));
+                current.SetBlur(mainWindow!.GlassBlur);
                 return;
             }
             else if (!glass && SystemBackdrop is not null)

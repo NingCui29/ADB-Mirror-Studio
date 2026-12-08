@@ -285,13 +285,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool HasNoRecordings => Recordings.Count == 0;
     public string Theme => _settings.Theme;
     public bool FollowGlassSystem => Theme == "GlassSystem" || (Theme is "Dark" or "Light" && _settings.FollowGlassSystem);
-    public int GlassBlur => Math.Clamp(_settings.GlassBlur, 0, 40);
+    public int GlassBlurPercent => (int)Math.Round((Math.Clamp(_settings.GlassBlur, 10f, 40f) - 10f) / 0.3f);
+    internal static float BlurRadius(int percent) => 10f + 0.3f * percent;
+
     public async Task SetGlassBlurAsync(int value)
     {
-        value = Math.Clamp(value, 0, 40);
-        if (_disposed || GlassBlur == value) return;
-        _settings = _settings with { GlassBlur = value };
-        await UpdateSettingsSafelyAsync(settings => settings with { GlassBlur = value });
+        value = Math.Clamp(value, 0, 100);
+        if (_disposed || GlassBlurPercent == value) return;
+        _settings = _settings with { GlassBlur = BlurRadius(value) };
+        await UpdateSettingsSafelyAsync(settings => settings with { GlassBlur = BlurRadius(value) });
     }
 
     public bool PreferDarkGlass => Theme == "GlassDark" || (Theme != "Glass" && _settings.PreferDarkGlass);

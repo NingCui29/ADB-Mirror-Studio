@@ -7,7 +7,6 @@ namespace AdbMirrorStudio.App;
 
 internal sealed class StudioDialog : ContentDialog
 {
-    private readonly Border? _sceneScrim;
 
     public StudioDialog()
     {
@@ -22,16 +21,9 @@ internal sealed class StudioDialog : ContentDialog
             if (window.UsesGlass)
             {
                 // Let the backdrop cover both the content and command rows of the WinUI template.
+                Resources["ContentDialogSmokeFill"] = new SolidColorBrush(ColorHelper.FromArgb(32, 0, 0, 0));
                 Resources["ContentDialogTopOverlay"] = new SolidColorBrush(Colors.Transparent);
-                int amount = StudioPopupMaterial.Amount(window);
-                Background = StudioPopupMaterial.Create(amount, dark, hasScrim: true);
-                // Keep the dialog transparent while controlling contrast on the scene behind it.
-                if (amount > 50)
-                {
-                    var scrim = MainWindow.OpaqueCanvas(dark);
-                    scrim.A = (byte)Math.Round((amount - 50) * 4.6);
-                    _sceneScrim = new Border { Background = new SolidColorBrush(scrim), IsHitTestVisible = false };
-                }
+                Background = StudioPopupMaterial.Create(dark);
             }
         }
     }
@@ -78,23 +70,16 @@ internal sealed class StudioDialog : ContentDialog
                 Resources["ContentDialogMaxWidth"] = width;
             }
         }
-        var scene = root.Content as Grid;
         void Resize(XamlRoot sender, XamlRootChangedEventArgs args) => FitWidth();
         try
         {
             FitWidth();
             root.Changed += Resize;
-            if (_sceneScrim is not null && scene is not null)
-            {
-                Grid.SetRowSpan(_sceneScrim, Math.Max(1, scene.RowDefinitions.Count));
-                scene.Children.Add(_sceneScrim);
-            }
             return await PresentAsync();
         }
         finally
         {
             root.Changed -= Resize;
-            if (_sceneScrim is not null) scene?.Children.Remove(_sceneScrim);
             _presented = false;
             Active.Remove(root);
         }
@@ -122,25 +107,13 @@ internal static class StudioPopupMaterial
         if (presenter == typeof(FlyoutPresenter))
             style.Setters.Add(new Setter(Control.PaddingProperty, Insets));
         if (window.UsesGlass)
-            style.Setters.Add(new Setter(Control.BackgroundProperty, Create(Amount(window), window.UsesDarkColors)));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, Create(window.UsesDarkColors)));
         return style;
     }
 
-    public static Windows.UI.Color Fill(bool dark) => dark
-        ? ColorHelper.FromArgb(255, 29, 43, 49)
-        : ColorHelper.FromArgb(255, 246, 251, 252);
-
-    // Regular glass is reserved for transient UI with labels and controls.
     internal static byte OverlayAlpha(int transparency) =>
-        (byte)Math.Round(255 * Math.Max(0.72, 1 - transparency / 100d));
+        (byte)Math.Round(255 * (1 - transparency / 100d));
 
-    public static Brush Create(int transparency, bool dark, bool hasScrim = false)
-    {
-        if (transparency == 0) return new SolidColorBrush(MainWindow.OpaqueCanvas(dark));
-        var brush = new StudioBlurBrush { FallbackColor = MainWindow.OpaqueCanvas(dark) };
-        var tint = Fill(dark);
-        tint.A = hasScrim ? (byte)Math.Round(255 * (1 - transparency / 100d)) : OverlayAlpha(transparency);
-        brush.Configure((Microsoft.UI.Xaml.Application.Current as App)?.MainWindow?.GlassBlur ?? 40, tint);
-        return brush;
-    }
+    public static Brush Create(bool dark) =>
+        new StudioBlurBrush { FallbackColor = MainWindow.OpaqueCanvas(dark) };
 }

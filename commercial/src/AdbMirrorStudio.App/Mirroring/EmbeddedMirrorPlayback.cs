@@ -1,10 +1,6 @@
-using System.Runtime.InteropServices.WindowsRuntime;
-using System.Threading.Channels;
 using AdbMirrorStudio.Domain.Mirroring;
 using AdbMirrorStudio.Infrastructure.Scrcpy;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
-using Windows.Media.Playback;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AdbMirrorStudio.App.Mirroring;
 
@@ -17,7 +13,6 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
     private Task? _audioTask;
     private bool _audioSelected;
     private VideoPlayback? _video;
-    private bool _refreshOnKeyFrame;
     private MirrorRecording? _recording;
     private byte[]? _configuration;
     private Task? _run;
@@ -25,7 +20,7 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
 
     public string Serial { get; } = serial;
     public (int Width, int Height) Size => _video is { } video ? (video.Width, video.Height) : default;
-    public MediaPlayer? Player => _video?.Player;
+    public SoftwareBitmapSource? Source => Ready ? _video?.Source : null;
     public bool Ready { get; private set; }
     public bool ReadOnly { get; private set; }
     public bool Ended { get; private set; }
@@ -57,8 +52,6 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
             if (profile.AudioEnabled) _audioTask = PlayAudioAsync(_connection, token);
             while (!token.IsCancellationRequested)
             {
-                // The loop stays on the UI dispatcher. Network reads are asynchronous,
-                // and the MediaStreamSource consumes compressed frames on its own thread.
                 var packet = !Ready
                     ? await ReadStartupPacketAsync(_connection, token)
                     : await _connection.ReadAsync(token);
@@ -71,7 +64,10 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
                         FinishRecording("画面方向已改变，已保存本次录像。");
                     }
                     _configuration = null;
-                    ReplacePlayer(packet.Width, packet.Height, profile.MaxFps);
+                    Ready = false;
+                    _video = new VideoPlayback(packet.Width, packet.Height);
+                    current?.Dispose();
+                    Changed?.Invoke(this);
                     continue;
                 }
                 if (packet.IsConfig)
@@ -80,15 +76,9 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
                     continue;
                 }
                 if (_video is not { } video || packet.Data is not { } data) continue;
-                if (_refreshOnKeyFrame && packet.IsKeyFrame)
-                {
-                    ReplacePlayer(video.Width, video.Height, profile.MaxFps);
-                    video = _video!;
-                }
                 WriteRecording(video, packet);
                 var sample = packet.IsKeyFrame && _configuration is { } prefix ? Join(prefix, data) : data;
-                await video.PushAsync(sample, packet.Timestamp, packet.IsKeyFrame, token);
-                if (!Ready && packet.IsKeyFrame)
+                if (await video.PushAsync(sample, packet.Timestamp, packet.IsKeyFrame, token) && !Ready)
                 {
                     Ready = true;
                     Changed?.Invoke(this);
@@ -159,33 +149,6 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         prefix.CopyTo(sample, 0);
         data.CopyTo(sample, prefix.Length);
         return sample;
-    }
-
-    private void ReplacePlayer(int width, int height, int fps)
-    {
-        _refreshOnKeyFrame = false;
-        var current = _video;
-        var next = new VideoPlayback(width, height, fps);
-        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        next.Player.MediaFailed += (player, error) => dispatcher.TryEnqueue(() =>
-        {
-            if (_video?.Player == player && !Ended) _ = FailAsync(error.ErrorMessage);
-        });
-        if (current is null || current.Width != width || current.Height != height) Ready = false;
-        _video = next;
-        Changed?.Invoke(this);
-        current?.Dispose();
-        next.Player.Play();
-    }
-
-    public void ResumeVideo()
-    {
-        if (Ended || !Ready || _video is null || _lifetime.IsCancellationRequested) return;
-        // Rebind a fresh decoder at the next independently decodable frame.
-        // Keep the old surface visible until then, without restarting ADB or audio.
-        _refreshOnKeyFrame = true;
-        // A static Android display may not emit another frame after the surface returns.
-        if (_connection is { } connection && !IsRecording) _ = SendAsync(connection.ResetVideoAsync);
     }
 
     public void StartRecording(string path)
@@ -271,82 +234,29 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         if (_run is not null) await _run;
     }
 
-    private sealed class VideoPlayback : IDisposable
+    private sealed class VideoPlayback(int width, int height) : IDisposable
     {
-        private readonly Channel<MediaStreamSample> _samples = Channel.CreateBounded<MediaStreamSample>(8);
-        private readonly MediaStreamSource _source;
-        private long? _firstTimestamp;
+        private readonly H264MirrorDecoder _decoder = new();
         private bool _waitingForKeyFrame = true;
-        private long _lastTicks = -1;
-        private readonly TimeSpan _frameDuration;
 
-        public int Width { get; }
-        public int Height { get; }
-        public MediaPlayer Player { get; }
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+        public SoftwareBitmapSource Source { get; } = new();
 
-        public VideoPlayback(int width, int height, int fps)
+        public async ValueTask<bool> PushAsync(byte[] data, long timestamp, bool key, CancellationToken token)
         {
-            Width = width;
-            Height = height;
-            _frameDuration = TimeSpan.FromSeconds(1.0 / Math.Max(1, fps));
-            var properties = VideoEncodingProperties.CreateH264();
-            properties.Width = (uint)width;
-            properties.Height = (uint)height;
-            _source = new MediaStreamSource(new VideoStreamDescriptor(properties))
-            {
-                BufferTime = TimeSpan.Zero, IsLive = true, CanSeek = false
-            };
-            _source.Starting += Starting;
-            _source.SampleRequested += SampleRequested;
-            Player = new MediaPlayer { RealTimePlayback = true, AutoPlay = false };
-            Player.CommandManager.IsEnabled = false;
-            Player.Source = MediaSource.CreateFromMediaStreamSource(_source);
-        }
-
-        private void Starting(MediaStreamSource sender, MediaStreamSourceStartingEventArgs args) =>
-            args.Request.SetActualStartPosition(TimeSpan.Zero);
-
-        private async void SampleRequested(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
-        {
-            var request = args.Request;
-            var deferral = request.GetDeferral();
-            try { request.Sample = await _samples.Reader.ReadAsync(); }
-            catch (ChannelClosedException) { }
-            catch (Exception error) { CrashLog.Write(error); }
-            finally { deferral.Complete(); }
-        }
-
-        public async ValueTask PushAsync(byte[] data, long timestamp, bool key, CancellationToken token)
-        {
-            if (_waitingForKeyFrame && !key) return;
-            _firstTimestamp ??= timestamp;
-            long ticks = Math.Max(_lastTicks + 1, (timestamp - _firstTimestamp.Value) * 10);
-            var sample = MediaStreamSample.CreateFromBuffer(data.AsBuffer(), TimeSpan.FromTicks(ticks));
-            sample.Duration = _frameDuration;
-            sample.KeyFrame = key;
-            sample.Discontinuous = _waitingForKeyFrame;
-            // H.264 inter frames depend on the queued key frame. Apply backpressure
-            // during decoder startup instead of discarding the entire reference chain.
-            if (!_samples.Writer.TryWrite(sample))
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(4));
-                try { await _samples.Writer.WriteAsync(sample, timeout.Token); }
-                catch (OperationCanceledException error) when (!token.IsCancellationRequested)
-                {
-                    throw new TimeoutException("Windows 视频解码器停止接收画面，请重新启动镜像。", error);
-                }
-            }
-            _lastTicks = ticks;
+            if (_waitingForKeyFrame && !key) return false;
             _waitingForKeyFrame = false;
+            using var bitmap = await Task.Run(() => _decoder.Decode(data, timestamp), token);
+            if (bitmap is null) return false;
+            token.ThrowIfCancellationRequested();
+
+            // Present each decoded frame immediately. A static screen may never send
+            // the next sample that a clocked media player would wait for.
+            await Source.SetBitmapAsync(bitmap);
+            return true;
         }
 
-        public void Dispose()
-        {
-            _samples.Writer.TryComplete();
-            _source.Starting -= Starting;
-            _source.SampleRequested -= SampleRequested;
-            Player.Dispose();
-        }
+        public void Dispose() => _decoder.Dispose();
     }
 }

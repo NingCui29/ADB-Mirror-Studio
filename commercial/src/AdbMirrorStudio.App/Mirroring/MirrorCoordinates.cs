@@ -2,7 +2,7 @@ namespace AdbMirrorStudio.App.Mirroring;
 
 internal static class MirrorCoordinates
 {
-    // Match MediaPlayerElement's Uniform stretch inside the input surface.
+    // Match the mirror image's Uniform stretch inside the input surface.
     public static bool TryMap(double viewWidth, double viewHeight, int width, int height,
         double x, double y, out (int X, int Y) pixel, bool clamp = false)
     {

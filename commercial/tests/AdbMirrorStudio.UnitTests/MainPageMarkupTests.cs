@@ -412,7 +412,9 @@ public sealed class MainPageMarkupTests
     public void ViewerOwnsStartStopAndRecordingControls()
     {
         var viewer = ElementNamed("MirrorLaunchCard");
-        Assert.Contains(viewer.Descendants(Ui + "MediaPlayerElement"), element => (string?)element.Attribute(Xaml + "Name") == "MirrorVideo");
+        Assert.Contains(viewer.Descendants(Ui + "Image"), element =>
+            (string?)element.Attribute(Xaml + "Name") == "MirrorVideo" &&
+            (string?)element.Attribute("Stretch") == "Uniform");
         Assert.Equal("MirrorAction_Click", (string?)ElementNamed("MirrorActionButton").Attribute("Click"));
         Assert.Equal("EmbeddedMirrorStop_Click", (string?)ElementNamed("StopEmbeddedMirror").Attribute("Click"));
         Assert.Equal("EmbeddedMirrorRecord_Click", (string?)ElementNamed("MirrorRecordButton").Attribute("Click"));

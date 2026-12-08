@@ -9,6 +9,9 @@ commercial/**/bin/
 commercial/**/obj/
 commercial/artifacts/
 
+# 根目录本地录屏
+/generated_20261116_101932.mp4
+
 # IDE、调试符号、转储和运行日志
 *.pdb
 *.dbg

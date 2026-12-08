@@ -137,9 +137,12 @@ try {
     Assert-ScriptCondition (-not $manifest.Contains('RMDir /r')) '卸载清单不应递归删除用户目录。'
     Assert-ScriptCondition ($manifest.IndexOf('RMDir "$INSTDIR\Tools\nested"') -lt $manifest.IndexOf('RMDir "$INSTDIR\Tools"')) '卸载目录未按从深到浅的顺序清理。'
     $installerSource = Get-Content -LiteralPath (Join-Path $commercialRoot 'installer\AdbMirrorStudio.nsi') -Encoding UTF8 -Raw
+    Assert-ScriptCondition ($installerSource -notmatch '(?m)^\s*!define\s+MUI_FINISHPAGE_LINK(?:_LOCATION)?\b') '安装完成页面不应显示项目主页链接。'
     Assert-ScriptCondition ($installerSource.Contains('!insertmacro RemoveInstalledPayload') -and -not $installerSource.Contains('RMDir /r "$INSTDIR"')) '安装器未使用精确卸载清单。'
     Assert-ScriptCondition (-not $installerSource.Contains('taskkill.exe') -and $installerSource.Contains('!insertmacro EnsureApplicationClosed Install') -and $installerSource.Contains('!insertmacro EnsureApplicationClosed Uninstall')) '安装器和卸载器应检查文件占用，且不得按进程名批量结束进程。'
     Assert-ScriptCondition ($installerSource -match '(?s)\$\{Prefix\}Prompt:\s+IfSilent \$\{Prefix\}Abort.*?MessageBox MB_YESNO[^\r\n]*ForceCloseApplicationPrompt[^\r\n]*IDNO \$\{Prefix\}Abort\s+Push "Force"\s+Call RunCloseInstalledApp') '强制关闭必须由交互式用户确认。'
+    Assert-ScriptCondition (-not $installerSource.Contains('RMDir /r "$LOCALAPPDATA\AdbMirrorStudio"')) '卸载器不应递归清理含报告的本机数据根目录。'
+    Assert-ScriptCondition ($installerSource -match '(?s)IfSilent PreserveUserData\s+MessageBox[^\r\n]*RemoveUserDataPrompt[^\r\n]*IDNO CheckPerformanceReports.*?CheckPerformanceReports:\s+IfFileExists[^\r\n]*PerformanceReports[^\r\n]*\s+MessageBox MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2[^\r\n]*RemovePerformanceReportsPrompt[^\r\n]*IDNO FinishUserDataCleanup\s+Delete[^\r\n]*PerformanceReports') '静默卸载必须保留报告，交互式删除报告必须单独确认并默认保留。'
 
     if (-not [string]::IsNullOrWhiteSpace($AppBuildDirectory)) {
         $releasePayload = Join-Path $fixtureRoot 'release-payload'

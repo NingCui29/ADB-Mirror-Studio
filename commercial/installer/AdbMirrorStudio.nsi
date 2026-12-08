@@ -68,8 +68,6 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "ADB-Mirror-Studio-Setup-${APP_DIS
 !define MUI_UNICON "..\src\AdbMirrorStudio.App\Assets\AppIcon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "启动 ADB Mirror Studio"
-!define MUI_FINISHPAGE_LINK "访问 GitHub 项目主页"
-!define MUI_FINISHPAGE_LINK_LOCATION "${REPOSITORY_URL}"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
@@ -101,8 +99,10 @@ LangString ClosingApplication ${LANG_SIMPCHINESE} "正在等待当前安装目�
 LangString ClosingApplication ${LANG_ENGLISH} "Waiting for the application in the installation directory to close…"
 LangString ForceCloseApplicationPrompt ${LANG_SIMPCHINESE} "当前安装目录中的 ADB Mirror Studio 或随包工具未能退出。是否强制关闭并继续安装？$\r$\n$\r$\n正在录制的文件可能不完整。"
 LangString ForceCloseApplicationPrompt ${LANG_ENGLISH} "ADB Mirror Studio or its bundled tools are still running in this installation directory. Force them to close and continue installation?$\r$\n$\r$\nActive recordings may be incomplete."
-LangString RemoveUserDataPrompt ${LANG_SIMPCHINESE} "是否同时删除本机设置和崩溃日志？$\r$\n$LOCALAPPDATA\AdbMirrorStudio$\r$\n$\r$\n选择“否”可在以后重新安装时保留设置。"
-LangString RemoveUserDataPrompt ${LANG_ENGLISH} "Also delete local settings and crash logs?$\r$\n$LOCALAPPDATA\AdbMirrorStudio$\r$\n$\r$\nChoose No to preserve settings for a future installation."
+LangString RemoveUserDataPrompt ${LANG_SIMPCHINESE} "是否同时删除本机设置、命令历史、崩溃日志和更新缓存？$\r$\n$LOCALAPPDATA\AdbMirrorStudio"
+LangString RemoveUserDataPrompt ${LANG_ENGLISH} "Also delete local settings, command history, crash logs, and cached updates?$\r$\n$LOCALAPPDATA\AdbMirrorStudio"
+LangString RemovePerformanceReportsPrompt ${LANG_SIMPCHINESE} "是否删除本机保存的性能检测报告？选择“否”会保留报告历史。$\r$\n$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports"
+LangString RemovePerformanceReportsPrompt ${LANG_ENGLISH} "Delete the saved performance reports? Choose No to keep report history.$\r$\n$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports"
 
 Function .onInit
   ${IfNot} ${RunningX64}
@@ -260,7 +260,20 @@ Section "Uninstall"
   !insertmacro RemoveInstalledPayload
 
   IfSilent PreserveUserData
-  MessageBox MB_YESNO|MB_ICONQUESTION "$(RemoveUserDataPrompt)" IDNO PreserveUserData
-  RMDir /r "$LOCALAPPDATA\AdbMirrorStudio"
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(RemoveUserDataPrompt)" IDNO CheckPerformanceReports
+  Delete "$LOCALAPPDATA\AdbMirrorStudio\settings.json"
+  Delete "$LOCALAPPDATA\AdbMirrorStudio\settings.json.*.tmp"
+  Delete "$LOCALAPPDATA\AdbMirrorStudio\settings.json.corrupt-*.bak"
+  Delete "$LOCALAPPDATA\AdbMirrorStudio\settings.json.lock"
+  RMDir /r "$LOCALAPPDATA\AdbMirrorStudio\Crash"
+  RMDir /r "$LOCALAPPDATA\AdbMirrorStudio\Updates"
+CheckPerformanceReports:
+  IfFileExists "$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports\performance-*.json" 0 FinishUserDataCleanup
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(RemovePerformanceReportsPrompt)" IDNO FinishUserDataCleanup
+  Delete "$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports\performance-*.json"
+  Delete "$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports\performance-*.json.tmp"
+  RMDir "$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports"
+FinishUserDataCleanup:
+  RMDir "$LOCALAPPDATA\AdbMirrorStudio"
 PreserveUserData:
 SectionEnd

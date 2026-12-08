@@ -117,7 +117,7 @@
             <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="SkyOutlineVariantBrush" />
             <StaticResource x:Key="ExpanderContentBorderBrush" ResourceKey="SkyOutlineVariantBrush" />
             <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SkySurfaceContainerLowestBrush" />
-            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="StudioFloatingBrush" />
+            <local:StudioBlurBrush x:Key="ComboBoxDropDownBackground" FallbackColor="#F6F3ED" />
             <StaticResource x:Key="ContentDialogBackground" ResourceKey="StudioFloatingBrush" />
             <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="StudioFloatingBrush" />
             <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="SkySurfaceContainerLowBrush" />
@@ -286,7 +286,7 @@
             <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="SkyOutlineVariantBrush" />
             <StaticResource x:Key="ExpanderContentBorderBrush" ResourceKey="SkyOutlineVariantBrush" />
             <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SkySurfaceContainerLowestBrush" />
-            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="StudioFloatingBrush" />
+            <local:StudioBlurBrush x:Key="ComboBoxDropDownBackground" FallbackColor="#17181A" />
             <StaticResource x:Key="ContentDialogBackground" ResourceKey="StudioFloatingBrush" />
             <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="StudioFloatingBrush" />
             <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="SkySurfaceContainerLowBrush" />
@@ -389,6 +389,12 @@
     </ResourceDictionary.ThemeDictionaries>
 
     <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{ThemeResource StudioFloatingBrush}" />
+    </Style>
+    <Style TargetType="MenuFlyoutPresenter">
+        <Setter Property="Background" Value="{ThemeResource StudioFloatingBrush}" />
+    </Style>
     <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
     <CornerRadius x:Key="ListViewItemCornerRadius">10</CornerRadius>
     <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
@@ -801,6 +807,7 @@
         <Setter Property="CornerRadius" Value="10" />
     </Style>
     <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Setter Property="local:StudioDropDown.InApp" Value="True" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="CornerRadius" Value="10" />

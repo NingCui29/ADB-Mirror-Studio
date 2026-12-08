@@ -159,7 +159,7 @@ public sealed partial class MainPage : Page
             if (_shutdown) return;
             _glassTheme = ViewModel.FollowGlassSystem ? "GlassSystem" : ViewModel.PreferDarkGlass ? "GlassDark" : "Glass";
             GlassAmount.Value = ViewModel.GlassTransparency;
-            GlassBlur.Value = ViewModel.GlassBlur;
+            GlassBlur.Value = ViewModel.GlassBlurPercent;
             GlassBlur.ValueChanged += GlassAmount_Changed;
             PreviewGlassAmount();
             GlassAmount.ValueChanged += GlassAmount_Changed;
@@ -205,7 +205,7 @@ public sealed partial class MainPage : Page
         if (_shutdown) return;
         SetMirrorFullscreen(false);
         ReleaseMirrorInput();
-        MirrorVideo.SetMediaPlayer(null);
+        MirrorVideo.Source = null;
         _shutdown = true;
         if (XamlRoot is { } root) StudioDialog.Dismiss(root);
         HideCommandPalette();
@@ -267,8 +267,11 @@ public sealed partial class MainPage : Page
 
     private void StudioFlyout_Opening(object sender, object args)
     {
-        if (sender is not Flyout flyout || Microsoft.UI.Xaml.Application.Current is not App { MainWindow: { } window }) return;
-        flyout.FlyoutPresenterStyle = StudioPopupMaterial.PresenterStyle(typeof(FlyoutPresenter), window);
+        if (Microsoft.UI.Xaml.Application.Current is not App { MainWindow: { } window }) return;
+        if (sender is MenuFlyout menu)
+            menu.MenuFlyoutPresenterStyle = StudioPopupMaterial.PresenterStyle(typeof(MenuFlyoutPresenter), window);
+        else if (sender is Flyout flyout)
+            flyout.FlyoutPresenterStyle = StudioPopupMaterial.PresenterStyle(typeof(FlyoutPresenter), window);
     }
 
     private void DeviceSearch_Changed(object sender, TextChangedEventArgs args) => FilterDevicePicker();
@@ -1360,12 +1363,12 @@ public sealed partial class MainPage : Page
     private void PreviewGlassAmount()
     {
         int value = GlassPercent;
-        GlassBlurLabel.Text = $"{GlassBlur.Value:0} px";
+        GlassBlurLabel.Text = $"{GlassBlur.Value:0}%";
         GlassAmountLabel.Text = $"{value}%";
         if (Microsoft.UI.Xaml.Application.Current is App { MainWindow: { } window })
         {
             bool changedEndpoint = window.ReduceGlassTransparency != (value == 0);
-            window.PreviewBlur((int)GlassBlur.Value);
+            window.PreviewBlur(ViewModels.MainViewModel.BlurRadius((int)GlassBlur.Value));
             window.PreviewTransparency(value);
             if (changedEndpoint) UpdateGlassNotice();
         }
@@ -1452,6 +1455,11 @@ public sealed partial class MainPage : Page
             };
             option.IsChecked = true;
         }
+        CommandPaletteOverlay.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+            glass
+                ? Microsoft.UI.ColorHelper.FromArgb(52, darkGlass ? (byte)23 : (byte)246,
+                    darkGlass ? (byte)24 : (byte)243, darkGlass ? (byte)26 : (byte)237)
+                : Microsoft.UI.ColorHelper.FromArgb(127, 0, 0, 0));
         UpdateGlassNotice();
         GlassBlurSetting.Visibility = GlassAmountSetting.Visibility = GlassToneSetting.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
         if (glass)
@@ -1476,8 +1484,13 @@ public sealed partial class MainPage : Page
             AppsQaSheet.SetGlassSurface(sheet);
             PerformanceWorkspace.SetGlassSurface(sheet);
             GlassThemeOption.Background = WarmThemeOption.Background = DarkThemeOption.Background = controls;
-            MirrorViewerHeader.Background = sheet;
-            MirrorViewerToolbar.Background = sheet;
+            if (_mirrorFullscreen && Microsoft.UI.Xaml.Application.Current is App { MainWindow: { } main })
+                ApplyFullscreenMaterial(main);
+            else
+            {
+                MirrorViewerHeader.Background = sheet;
+                MirrorViewerToolbar.Background = sheet;
+            }
         }
         else
         {

@@ -15,7 +15,7 @@
                 <Style TargetType="Border"><Setter Property="Background" Value="{ThemeResource SkySurfaceBrush}" /></Style>
             </Border.Style>
         </Border>
-        <Grid x:Name="AppTitleBar" Background="{ThemeResource StudioRailBrush}">
+        <Grid x:Name="AppTitleBar" Background="Transparent">
             <Grid Margin="16,0,144,0" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center"
                   ColumnSpacing="9">
                 <Grid.ColumnDefinitions>

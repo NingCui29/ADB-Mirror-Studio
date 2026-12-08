@@ -27,7 +27,7 @@ public sealed record AppSettings(
         init => _shellCommandHistory = value ?? [];
     }
     public bool PerformanceMonitoringEnabled { get; init; }
-    public int GlassBlur { get; init; } = 40;
+    public float GlassBlur { get; init; } = 40;
     public bool FollowGlassSystem { get; init; }
     public bool PreferDarkGlass { get; init; }
     public bool ReduceGlassTransparency { get; init; }

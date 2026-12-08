@@ -314,6 +314,30 @@ public sealed class GitHubUpdateServiceTests
     }
 
     [Fact]
+    public async Task DownloadInstallerAsync_TimesOutWhenTheResponseBodyStallsAndCleansThePartialFile()
+    {
+        var payload = Encoding.UTF8.GetBytes("verified installer payload");
+        var enteredRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var client = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new GatedStream(payload, enteredRead, releaseRead.Task))
+        }));
+        var service = new GitHubUpdateService(client, "V1.0.0", "owner", "repo", downloadIdleTimeout: TimeSpan.FromMilliseconds(300));
+        var update = UpdateFor(payload.Length, Convert.ToHexString(SHA256.HashData(payload)));
+        var directory = NewTemporaryDirectory();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            var download = service.DownloadInstallerAsync(update, directory, cancellationToken: deadline.Token);
+            await enteredRead.Task.WaitAsync(deadline.Token);
+            await Assert.ThrowsAsync<TimeoutException>(() => download);
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public async Task DownloadInstallerAsync_PreCancelledRequestDoesNotTouchExistingFile()
     {
         using var client = new HttpClient(new StubHandler(_ => throw new InvalidOperationException("Unexpected request")));

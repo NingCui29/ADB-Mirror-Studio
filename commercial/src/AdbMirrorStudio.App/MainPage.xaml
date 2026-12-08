@@ -245,7 +245,7 @@
       <RowDefinition x:Name="WorkspaceRow0" Height="*" />
       <RowDefinition x:Name="WorkspaceRow1" Height="0" />
     </Grid.RowDefinitions>
-    <Border x:Name="DeviceRail" Padding="11,16,11,13" Background="{ThemeResource StudioRailBrush}" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,0,1,0">
+    <Border x:Name="DeviceRail" Padding="11,16,11,13" Background="Transparent" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,0,1,0">
       <Grid x:Name="RailLayout">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
@@ -348,7 +348,7 @@
                 <Button x:Name="DeviceMoreButton" AutomationProperties.Name="更多设备操作" ToolTipService.ToolTip="更多设备操作" Style="{StaticResource MaterialIconButtonStyle}">
                   <FontIcon Glyph="" FontSize="16" />
                   <Button.Flyout>
-                    <MenuFlyout>
+                    <MenuFlyout Opening="StudioFlyout_Opening">
                       <MenuFlyoutItem Text="设备详情" Click="DeviceDetails_Click" CommandParameter="{Binding SelectedDeviceSerial}" IsEnabled="{Binding CanUseSelectedDevice}" />
                       <MenuFlyoutItem Text="导出 Logcat" Click="ExportLogcat_Click" IsEnabled="{Binding CanUseSelectedDevice}" />
                       <MenuFlyoutItem Text="打开终端" Click="OpenTerminal_Click" />
@@ -428,7 +428,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
-          <InfoBar x:Name="DeviceStatusWarningInfoBar"
+          <InfoBar x:Name="DeviceStatusWarningInfoBar" Background="{ThemeResource StudioFloatingBrush}"
                    IsOpen="{Binding HasSelectedDeviceWarning}"
                    Visibility="{Binding HasSelectedDeviceWarning, Converter={StaticResource BooleanVisibility}}"
                    IsClosable="False"
@@ -603,7 +603,7 @@
                               <Button Style="{StaticResource MaterialIconButtonStyle}" AutomationProperties.Name="更多应用操作">
                                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                                 <Button.Flyout>
-                                  <MenuFlyout>
+                                  <MenuFlyout Opening="StudioFlyout_Opening">
                                     <MenuFlyoutItem Text="强制停止" Click="AppAction_Click" Tag="stop" CommandParameter="{Binding PackageName}" />
                                   </MenuFlyout>
                                 </Button.Flyout>
@@ -657,7 +657,7 @@
                           Visibility="{Binding HasShellCommandHistory, Converter={StaticResource BooleanVisibility}}"
                           ToolTipService.ToolTip="在命令输入框按 ↑ 或 ↓ 浏览历史">
                   <ComboBox.ContextFlyout>
-                    <MenuFlyout><MenuFlyoutItem Text="清除命令历史" Click="ClearShellHistory_Click" /></MenuFlyout>
+                    <MenuFlyout Opening="StudioFlyout_Opening"><MenuFlyoutItem Text="清除命令历史" Click="ClearShellHistory_Click" /></MenuFlyout>
                   </ComboBox.ContextFlyout>
                 </ComboBox>
               </StackPanel>
@@ -726,7 +726,6 @@
                 </Grid.RowDefinitions>
                 <Grid x:Name="MirrorViewerHeader" Padding="14,0" ColumnDefinitions="*,Auto" Style="{StaticResource ViewerBandStyle}" CornerRadius="11,11,0,0">
                   <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <TextBlock x:Name="MirrorViewerTitle" Text="内嵌画面" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Border x:Name="MirrorStatusBadge" Style="{StaticResource StudioStatusBadgeStyle}">
                       <TextBlock Style="{StaticResource StudioBadgeTextStyle}" x:Name="MirrorStatus" AutomationProperties.LiveSetting="Polite" />
                     </Border>
@@ -749,7 +748,7 @@
                     <Path x:Name="MirrorPattern" Stroke="#32ABAEB1" StrokeThickness="1" StrokeDashArray="0.5,15.5"
                           StrokeDashCap="Round" HorizontalAlignment="Left" VerticalAlignment="Top" />
                   </Grid>
-                  <MediaPlayerElement x:Name="MirrorVideo" AreTransportControlsEnabled="False" Stretch="Uniform" IsHitTestVisible="False" />
+                  <Image x:Name="MirrorVideo" Stretch="Uniform" IsHitTestVisible="False" />
                   <ContentControl x:Name="MirrorInput" Background="Transparent" IsTabStop="False" Visibility="Collapsed"
                            AutomationProperties.Name="Android 实时画面"
                            PointerPressed="MirrorInput_PointerPressed" PointerMoved="MirrorInput_PointerMoved"
@@ -899,7 +898,7 @@
           </Grid>
           <local:PerformancePanel x:Name="PerformanceWorkspace" Grid.Row="1">
             <local:PerformancePanel.ContextFlyout>
-              <MenuFlyout><MenuFlyoutItem x:Name="QuickMetricsAction" Text="即时设备指标" Click="ShowPerformanceMonitoring_Click" /></MenuFlyout>
+              <MenuFlyout Opening="StudioFlyout_Opening"><MenuFlyoutItem x:Name="QuickMetricsAction" Text="即时设备指标" Click="ShowPerformanceMonitoring_Click" /></MenuFlyout>
             </local:PerformancePanel.ContextFlyout>
           </local:PerformancePanel>
         </Grid>
@@ -1063,10 +1062,10 @@
                   <Grid ColumnDefinitions="*,Auto,46" ColumnSpacing="10">
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="模糊度" />
-                      <TextBlock Text="0 表示不模糊" TextWrapping="Wrap" FontSize="11" Opacity="0.75" />
+                      <TextBlock Text="从轻微到强烈" TextWrapping="Wrap" FontSize="11" Opacity="0.75" />
                     </StackPanel>
-                    <Slider x:Name="GlassBlur" Grid.Column="1" Width="180" Minimum="0" Maximum="40" Value="40" StepFrequency="1" IsThumbToolTipEnabled="False" AutomationProperties.Name="毛玻璃模糊度" />
-                    <TextBlock x:Name="GlassBlurLabel" Grid.Column="2" Text="40 px" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <Slider x:Name="GlassBlur" Grid.Column="1" Width="180" Minimum="0" Maximum="100" Value="100" StepFrequency="1" IsThumbToolTipEnabled="False" AutomationProperties.Name="毛玻璃模糊度" />
+                    <TextBlock x:Name="GlassBlurLabel" Grid.Column="2" Text="100%" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
                 <Border x:Name="GlassAmountSetting" Style="{StaticResource SettingsRowStyle}" Visibility="Collapsed">
@@ -1115,7 +1114,7 @@
             </Border>
             <Border Style="{StaticResource SettingsSectionStyle}" x:Name="DiagnosticsCard" BorderThickness="0">
               <Border.ContextFlyout>
-                <MenuFlyout>
+                <MenuFlyout Opening="StudioFlyout_Opening">
                   <MenuFlyoutItem Text="打开数据目录" Click="OpenDataDirectory_Click" />
                   <MenuFlyoutItem Text="清除连接历史" Click="ClearHistory_Click" IsEnabled="{Binding HasRememberedEndpoints}" />
                   <MenuFlyoutItem Text="清除全部设备的命令历史" Tag="all" Click="ClearShellHistory_Click" IsEnabled="{Binding HasAnyShellHistory}" />
@@ -1316,7 +1315,7 @@
     <Grid x:Name="FullScreenViewer" Grid.RowSpan="2" Grid.ColumnSpan="2" Background="#111316" Visibility="Collapsed" />
     <InfoBar Margin="24" IsOpen="{Binding IsStatusOpen, Mode=TwoWay}" IsClosable="True" Severity="{Binding StatusSeverity}" Title="" Message="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" CornerRadius="12" ToolTipService.ToolTip="右键可复制状态或打开诊断" x:Name="StatusNotification" Grid.ColumnSpan="2" Grid.RowSpan="2" MaxWidth="560" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{ThemeResource StudioFloatingBrush}" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="1">
       <InfoBar.ContextFlyout>
-        <MenuFlyout>
+        <MenuFlyout Opening="StudioFlyout_Opening">
           <MenuFlyoutItem Text="复制状态" Click="CopyStatus_Click" />
           <MenuFlyoutItem Text="打开诊断" Click="OpenDiagnostics_Click" />
         </MenuFlyout>

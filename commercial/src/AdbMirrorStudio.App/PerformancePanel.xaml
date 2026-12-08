@@ -16,8 +16,8 @@
     <ScrollViewer x:Name="LiveView" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Padding="0,0,0,16">
       <StackPanel Spacing="10">
         <Border x:Name="PerformanceSessionCard" Style="{StaticResource PerformanceSurface}">
-          <Grid x:Name="TestControls" ColumnDefinitions="*,1.05*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="9" RowSpacing="8">
-            <StackPanel x:Name="SessionStatus" Spacing="7" VerticalAlignment="Bottom">
+          <Grid x:Name="TestControls" ColumnDefinitions="*,1.05*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="9" RowSpacing="0">
+            <StackPanel x:Name="SessionStatus" Grid.Row="1" Spacing="6" VerticalAlignment="Center">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                 <Border Style="{StaticResource StudioStatusBadgeStyle}">
                   <TextBlock x:Name="LiveStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource StudioBadgeTextStyle}" />
@@ -27,14 +27,16 @@
               </Grid>
               <ProgressBar x:Name="CaptureProgress" Height="4" AutomationProperties.Name="检测进度" />
             </StackPanel>
-            <TextBox x:Name="ScenarioBox" Grid.Column="1" Header="复测场景" PlaceholderText="如：列表连续滚动" MaxLength="160" />
-            <ComboBox x:Name="DurationBox" Grid.Column="2" Header="检测时长" SelectedIndex="1" MinWidth="106" HorizontalAlignment="Stretch">
+            <TextBlock x:Name="ScenarioLabel" Grid.Column="1" Text="复测场景" Margin="0,0,0,6" />
+            <TextBox x:Name="ScenarioBox" Grid.Row="1" Grid.Column="1" Height="40" AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}" PlaceholderText="如：列表连续滚动" MaxLength="160" />
+            <TextBlock x:Name="DurationLabel" Grid.Column="2" Text="检测时长" Margin="0,0,0,6" />
+            <ComboBox x:Name="DurationBox" Grid.Row="1" Grid.Column="2" Height="40" AutomationProperties.LabeledBy="{Binding ElementName=DurationLabel}" SelectedIndex="1" MinWidth="106" HorizontalAlignment="Stretch">
               <ComboBoxItem Content="30 秒" Tag="30" />
               <ComboBoxItem Content="1 分钟" Tag="60" />
               <ComboBoxItem Content="2 分钟" Tag="120" />
               <ComboBoxItem Content="5 分钟" Tag="300" />
             </ComboBox>
-            <Button x:Name="StartStopButton" Grid.Column="3" Content="开始检测" VerticalAlignment="Bottom"
+            <Button x:Name="StartStopButton" Grid.Row="1" Height="40" Grid.Column="3" Content="开始检测" VerticalAlignment="Bottom"
                     Style="{StaticResource MaterialFilledButtonStyle}" Click="StartStop_Click" />
           </Grid>
         </Border>

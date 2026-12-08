@@ -13,7 +13,8 @@ public sealed class GitHubUpdateService(
     HttpClient httpClient,
     string currentVersion,
     string owner,
-    string repository) : IUpdateService
+    string repository,
+    TimeSpan? downloadIdleTimeout = null) : IUpdateService
 {
     private const long MaximumInstallerSize = 1024L * 1024 * 1024;
     private const string BuildDateFormat = "yyyy.MM.dd";
@@ -105,14 +106,17 @@ public sealed class GitHubUpdateService(
         }
 
         var temporaryPath = destinationPath + $".{Guid.NewGuid():N}.download";
+        var idleTimeout = downloadIdleTimeout ?? TimeSpan.FromSeconds(30);
+        using var network = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, installer.DownloadUrl);
             request.Headers.UserAgent.ParseAdd("ADB-Mirror-Studio-Updater/1.0");
+            network.CancelAfter(idleTimeout);
             using var response = await httpClient.SendAsync(
                     request,
                     HttpCompletionOption.ResponseHeadersRead,
-                    cancellationToken)
+                    network.Token)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
@@ -126,7 +130,9 @@ public sealed class GitHubUpdateService(
                 throw new InvalidDataException("安装包响应大小与 GitHub 元数据不一致。");
             }
 
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            network.CancelAfter(idleTimeout);
+            await using var source = await response.Content.ReadAsStreamAsync(network.Token).ConfigureAwait(false);
+            network.CancelAfter(Timeout.InfiniteTimeSpan);
             await using var target = new FileStream(
                 temporaryPath,
                 FileMode.CreateNew,
@@ -140,8 +146,10 @@ public sealed class GitHubUpdateService(
             {
                 while (true)
                 {
-                    var read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)
+                    network.CancelAfter(idleTimeout);
+                    var read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), network.Token)
                         .ConfigureAwait(false);
+                    network.CancelAfter(Timeout.InfiniteTimeSpan);
                     if (read == 0) break;
                     received += read;
                     if (received > MaximumInstallerSize || received > installer.Size)
@@ -174,7 +182,7 @@ public sealed class GitHubUpdateService(
             progress?.Report(new UpdateDownloadProgress(installer.Size, installer.Size));
             return destinationPath;
         }
-        catch
+        catch (Exception failure)
         {
             try
             {
@@ -184,6 +192,8 @@ public sealed class GitHubUpdateService(
             {
                 // Preserve the download/verification error if cleanup is blocked by another process.
             }
+            if (failure is OperationCanceledException && !cancellationToken.IsCancellationRequested && network.IsCancellationRequested)
+                throw new TimeoutException("下载安装包超时，连接未继续传输数据。请重试。", failure);
             throw;
         }
     }

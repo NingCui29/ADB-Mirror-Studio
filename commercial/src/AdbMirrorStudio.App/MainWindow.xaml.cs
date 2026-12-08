@@ -42,7 +42,6 @@ public sealed partial class MainWindow : Window
             UpdateGlassVisibility();
         }
 
-        if (!changeMode && _floatingBrush is not null) UpdateFloatingTint(_floatingBrush);
         if (SystemBackdrop is StudioWindowBackdrop backdrop) backdrop.SetTransparency(GlassTransparency);
         AppearanceChanged?.Invoke();
     }
@@ -82,39 +81,22 @@ public sealed partial class MainWindow : Window
 
     private readonly Dictionary<SolidColorBrush, Windows.UI.Color> _originalColors = new();
 
-    private StudioBlurBrush? _floatingBrush;
+    internal float GlassBlur { get; private set; } = 40;
 
-    internal int GlassBlur { get; private set; } = 40;
-
-    internal void PreviewBlur(int value)
+    internal void PreviewBlur(float value)
     {
-        value = Math.Clamp(value, 0, 40);
+        value = Math.Clamp(value, 10f, 40f);
         if (GlassBlur == value) return;
         GlassBlur = value;
-        if (_floatingBrush is not null) UpdateFloatingTint(_floatingBrush);
-        UpdateGlassVisibility();
+        if (SystemBackdrop is StudioWindowBackdrop backdrop) backdrop.SetBlur(value);
         AppearanceChanged?.Invoke();
-    }
-
-    private void UpdateFloatingTint(StudioBlurBrush brush)
-    {
-        var color = StudioPopupMaterial.Fill(UsesDarkColors);
-        // Popup islands may not sample the underlying XAML tree. Keep their labels
-        // legible over the parent controls, independently of the window tint.
-        color.A = StudioPopupMaterial.OverlayAlpha(GlassTransparency);
-        brush.Configure(GlassBlur, color);
     }
 
     private void ApplyGlassPalette()
     {
         foreach (var (brush, color) in _originalColors) brush.Color = color;
         _originalColors.Clear();
-        if (_floatingBrush is not null)
-        {
-            _floatingBrush.Configure(0, _floatingBrush.FallbackColor);
-            _floatingBrush = null;
-        }
-        if (!UsesGlass || ReduceGlassTransparency || !SystemEffectsEnabled) return;
+        if (!UsesGlass || !SystemEffectsEnabled) return;
 
         // Change shared brushes in place so native control templates and already-open
         // tool windows receive the same palette, without a forced light/dark toggle.
@@ -124,11 +106,7 @@ public sealed partial class MainWindow : Window
         {
             if (!resources.ThemeDictionaries.TryGetValue(key, out var value) ||
                 value is not ResourceDictionary theme || !theme.ContainsKey("SkySurfaceBrush")) continue;
-            if (theme.TryGetValue("StudioFloatingBrush", out var floating) && floating is StudioBlurBrush acrylic)
-            {
-                _floatingBrush = acrylic;
-                UpdateFloatingTint(acrylic);
-            }
+            if (ReduceGlassTransparency) continue;
             void Set(string name, Windows.UI.Color color)
             {
                 if (theme.TryGetValue(name, out var resource) && resource is SolidColorBrush brush)
@@ -146,7 +124,7 @@ public sealed partial class MainWindow : Window
 
             // The HTML prototype uses CSS RGBA. These values use WinUI ARGB.
             var raised = Tone(0x15203444, 0x18DAEEFA);
-            Set("StudioRailBrush", Tone(0x0D203444, 0x0DDAEEFA));
+            Set("StudioRailBrush", Tone(0x00203444, 0x00DAEEFA));
             Set("StudioButtonFaceBrush", Tone(0x4DF6FCFF, 0x26C2E5FB));
             Set("SkySurfaceContainerLowestBrush", Tone(0x24F6FCFF, 0x10C2E5FB));
             Set("SkySurfaceContainerLowBrush", raised);
@@ -157,11 +135,12 @@ public sealed partial class MainWindow : Window
             Set("StudioPopupBrush", Tone(0xECF6FBFC, 0xEE1D2B31));
             Set("StudioSuccessTintBrush", Tone(0x2110704B, 0x2648CA96));
             Set("SkyOnSurfaceBrush", Tone(0xFF233237, 0xFFF1F7F7));
-            Set("SkyOnSurfaceVariantBrush", Tone(0xFF26363E, 0xFFDCE7EB));
+            Set("SkyOnSurfaceVariantBrush", Tone(0xFF1B3038, 0xFFF1F6FA));
+            Set("SkyPrimaryBrush", Tone(0xFF00466F, 0xFFC8E9FF));
             Set("SkyPrimaryContainerBrush", Tone(0x29087BBF, 0x308BCEFF));
             Set("SkySelectionHoverBrush", Tone(0x38087BBF, 0x408BCEFF));
             Set("SkySelectionPressedBrush", Tone(0x48087BBF, 0x528BCEFF));
-            Set("SkyControlOutlineBrush", Tone(0x80203444, 0x85DAEEFA));
+            Set("SkyControlOutlineBrush", Tone(0xB0203444, 0xB5DAEEFA));
             Set("StudioDisabledBrush", Tone(0x99233637, 0x99F1F7F7));
         }
     }
@@ -264,7 +243,7 @@ public sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class StudioWindowBackdrop(bool dark, int transparency, int blur, nint hwnd) : SystemBackdrop
+internal sealed class StudioWindowBackdrop(bool dark, int transparency, float blur, nint hwnd) : SystemBackdrop
 {
     public bool IsDark { get; } = dark;
     private static nint _dispatcherController;
@@ -272,7 +251,7 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, int blur
     private static extern int CreateDispatcherQueueController(QueueOptions options, out nint controller);
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct QueueOptions { public int Size, ThreadType, Apartment; }
-    private int _radius = blur;
+    private float _radius = blur;
     private int _amount = transparency;
     private Windows.UI.Composition.Compositor? _compositor;
     private Windows.UI.Composition.CompositionBackdropBrush? _host;
@@ -307,22 +286,17 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, int blur
         finally { if (info.Region != 0) DeleteObject(info.Region); }
     }
 
-    public void SetBlur(int value)
+    public void SetBlur(float value)
     {
 
-        _radius = Math.Clamp(value, 0, 40);
-        // HostBackdrop is already blurred by DWM. Fade the sampled layer in
-        // over the clear window while leaving the tint independent.
-        float remaining = 1f - _radius / 40f;
-        _effect?.Properties.InsertScalar("Strength.Opacity", 1f - remaining * remaining);
+        _radius = Math.Clamp(value, 10f, 40f);
         _effect?.Properties.InsertScalar("Blur.BlurAmount", _radius);
     }
 
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop target, XamlRoot root)
     {
         base.OnTargetConnected(target, root);
-        int enabled = 1;
-        DwmSetWindowAttribute(hwnd, 17, ref enabled, sizeof(int));
+        SetTransparentComposition(true);
         if (Windows.System.DispatcherQueue.GetForCurrentThread() is null)
             System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(
                 new QueueOptions { Size = 12, ThreadType = 2, Apartment = 2 }, out _dispatcherController));
@@ -334,20 +308,15 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, int blur
             Name = "Blur", BlurAmount = _radius, BorderMode = Microsoft.Graphics.Canvas.Effects.EffectBorderMode.Hard,
             Source = new Windows.UI.Composition.CompositionEffectSourceParameter("Source")
         };
-        var strength = new Microsoft.Graphics.Canvas.Effects.OpacityEffect
-        {
-            Name = "Strength", Source = gaussian
-        };
         var blend = new Microsoft.Graphics.Canvas.Effects.CompositeEffect
         {
-            Sources = { strength, new Windows.UI.Composition.CompositionEffectSourceParameter("Tint") }
+            Sources = { GlassToneMap.Protect(gaussian, IsDark), new Windows.UI.Composition.CompositionEffectSourceParameter("Tint") }
         };
-        using var factory = _compositor.CreateEffectFactory(blend, new[] { "Blur.BlurAmount", "Strength.Opacity" });
+        using var factory = _compositor.CreateEffectFactory(blend, new[] { "Blur.BlurAmount" });
         _effect = factory.CreateBrush();
         _effect.SetSourceParameter("Source", _host);
         _effect.SetSourceParameter("Tint", _tint);
         SetTransparency(_amount);
-        SetTransparentComposition(true);
         SetBlur(_radius);
         target.SystemBackdrop = _effect;
     }
