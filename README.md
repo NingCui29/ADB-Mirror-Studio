@@ -8,23 +8,20 @@
 
 ## 下载
 
-当前发行版 **Mirror Studio 3.0.1**（`V3.0.1-2026.12.08`），适用于 Windows x64。
+当前发行版 **Mirror Studio 3.0.2**（`V3.0.2-2026.12.08`），适用于 Windows x64。
 
-- [安装版（推荐）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-Setup-V3.0.1-2026.12.08-win-x64.exe)
-- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-V3.0.1-2026.12.08-win-x64.zip)
-- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/ADB-Mirror-Studio-Setup-V3.0.1-2026.12.08-win-x64.exe)
-- [SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/SHA256SUMS.txt) · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.1-2026.12.08/Mirror-Studio-V3.0.1-third-party-sources.zip)
-- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.1-2026.12.08)
+- [安装版（推荐）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.2-2026.12.08/Mirror-Studio-Setup-V3.0.2-2026.12.08-win-x64.exe)
+- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.2-2026.12.08/Mirror-Studio-V3.0.2-2026.12.08-win-x64.zip)
+- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.2-2026.12.08/ADB-Mirror-Studio-Setup-V3.0.2-2026.12.08-win-x64.exe)
+- [SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.2-2026.12.08/SHA256SUMS.txt) · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.2-2026.12.08/Mirror-Studio-V3.0.2-third-party-sources.zip)
+- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.2-2026.12.08)
 
 已安装旧版时，可在「设置 → 更新」中检查更新，也可直接覆盖安装并保留设置。兼容安装包与推荐安装包内容相同。
 
-## 3.0.1 更新
+## 3.0.2 更新
 
-- **屏幕镜像**　修复切回镜像页时内嵌画面停在旧帧的问题。
-- **毛玻璃外观**　改善亮色和深色下菜单、下拉选项、弹窗及镜像工具栏的可读性。模糊度改为百分比显示。
-- **文件下载**　目标位置已有同名文件时停止下载，保留本地文件。
-- **卸载**　默认保留本机设置和性能检测报告，可分别选择删除。
-- **应用内更新**　下载安装包连续 30 秒未收到数据时，清理未完成的下载并提示重试。
+- 主窗口和独立镜像工具栏使用 Windows 提供的窗后模糊，「设置 → 外观」移除了模糊度滑块。
+- 毛玻璃透明度可在 0–100% 之间调整，默认 50%。覆盖升级后继续使用已保存的透明度。
 
 <details>
 <summary>展开完整功能列表</summary>
@@ -55,7 +52,7 @@
 - 无需读取应用列表，直接按 Android 包名确认卸载
 - 指定目标设备的内置 ADB Shell 控制台，支持从历史列表或用 ↑ / ↓ 取回最近运行的命令
 - ADB、scrcpy、mDNS 与 PATH 冲突诊断
-- WinUI 3 提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）三种外观。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 100%），模糊度可调至 0–100%（默认 100%），对应 10–40 px
+- WinUI 3 提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）三种外观。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 50%），窗后模糊由 Windows 提供
 - 支持 Per-Monitor V2 DPI 感知。窗口宽度小于 900 个逻辑像素时，设备和导航移到内容上方
 - 成功提示以右下方浮层显示，5 秒后自动收起；错误、警告和处理中提示保留
 - 检测 GitHub 新版本，在校验文件名、大小和 SHA256 后下载并启动安装程序
@@ -75,7 +72,7 @@
 
 ### 安装版
 
-1. 下载 `Mirror-Studio-Setup-V3.0.1-2026.12.08-win-x64.exe`。
+1. 下载 `Mirror-Studio-Setup-V3.0.2-2026.12.08-win-x64.exe`。
 2. 核对上方 SHA256 后运行安装程序。
 3. 从开始菜单打开 Mirror Studio。
 
@@ -83,7 +80,7 @@
 
 ### 便携版
 
-1. 下载 `Mirror-Studio-V3.0.1-2026.12.08-win-x64.zip`。
+1. 下载 `Mirror-Studio-V3.0.2-2026.12.08-win-x64.zip`。
 2. 完整解压 ZIP，不要直接在压缩包中运行。
 3. 双击 `AdbMirrorStudio.App.exe`。
 
@@ -172,6 +169,7 @@
 
 ## 文档
 
+- [V3.0.2-2026.12.08 发行说明](commercial/RELEASE-NOTES-V3.0.2-2026.12.08.md)
 - [V3.0.1-2026.12.08 发行说明](commercial/RELEASE-NOTES-V3.0.1-2026.12.08.md)
 - [V3.0.0-2026.12.07 发行说明](commercial/RELEASE-NOTES-V3.0.0-2026.12.07.md)
 - [V2.1.0-2026.11.27 发行说明](commercial/RELEASE-NOTES-V2.1.0-2026.11.27.md)
