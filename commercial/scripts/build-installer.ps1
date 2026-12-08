@@ -3,7 +3,8 @@
     [string]$Configuration = 'Release',
     [switch]$SkipPortableBuild,
     [string]$NsisCompilerPath = $env:NSIS_COMPILER,
-    [string]$SignCommand = $env:ADB_MIRROR_SIGN_COMMAND
+    [string]$SignCommand = $env:ADB_MIRROR_SIGN_COMMAND,
+    [string[]]$IncrementalFromPortable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +62,49 @@ if ([string]::IsNullOrWhiteSpace($NsisCompilerPath)) {
 if ([string]::IsNullOrWhiteSpace($NsisCompilerPath) -or -not (Test-Path -LiteralPath $NsisCompilerPath)) {
     throw '未找到 NSIS 编译器。请安装 NSIS 3，或通过 NSIS_COMPILER 指定 makensis.exe。'
 }
+if (-not [string]::IsNullOrWhiteSpace($SignCommand) -and -not $SignCommand.Contains('%1')) {
+    throw '签名命令必须包含由 NSIS 替换为目标文件路径的 %1 占位符。'
+}
+
+function Build-StagedInstaller {
+    param([string]$SourceDirectory, [string]$BaseVersion, [string]$ManifestPath)
+
+    $name = if ($BaseVersion) { "ADB-Mirror-Studio-Update-$BaseVersion-to-$displayVersion-win-x64.exe" }
+        else { "ADB-Mirror-Studio-Setup-$displayVersion-win-x64.exe" }
+    $path = Join-Path $stagingDirectory $name
+    $compilerArguments = @(
+        '/INPUTCHARSET', 'UTF8', '/WX', '/V3',
+        "/DAPP_FILE_VERSION=$fileVersion", "/DAPP_DISPLAY_VERSION=$displayVersion",
+        "/DSOURCE_DIR=$SourceDirectory", "/DLICENSE_FILE=$licensePath", "/DOUTPUT_DIR=$stagingDirectory",
+        "/DUNINSTALL_INCLUDE=$uninstallInclude", "/DESTIMATED_SIZE_KB=$estimatedSizeKb"
+    )
+    if ($BaseVersion) {
+        $compilerArguments += "/DBASE_DISPLAY_VERSION=$BaseVersion", "/DDELTA_MANIFEST=$ManifestPath"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($SignCommand)) { $compilerArguments += "/DSIGN_COMMAND=$SignCommand" }
+
+    & $NsisCompilerPath @compilerArguments $installerScript | Out-Host
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "NSIS 未能生成 $name。"
+    }
+    $metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+    if ($metadata.FileVersion -cne $fileVersion -or $metadata.ProductVersion -cne $displayVersion -or
+        $metadata.OriginalFilename -cne $name) {
+        throw '安装器的版本或原始文件名与便携包不一致。'
+    }
+    $signature = Get-AuthenticodeSignature -LiteralPath $path
+    if (-not [string]::IsNullOrWhiteSpace($SignCommand) -and $signature.Status -ne 'Valid') {
+        throw '指定了签名命令，但安装器未通过 Authenticode 签名验证。'
+    }
+    [pscustomobject]@{
+        Name = $name
+        StagedPath = $path
+        BaseVersion = $BaseVersion
+        Sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        SizeBytes = (Get-Item -LiteralPath $path).Length
+        SignatureStatus = $signature.Status
+    }
+}
 
 New-Item -ItemType Directory -Path $payloadDirectory -Force | Out-Null
 try {
@@ -70,8 +114,6 @@ try {
     if ($portableName -cne "AdbMirrorStudio-$displayVersion-win-x64.zip" -and $portableName -cne $legacyPortableName) {
         throw '便携包文件名与包内完整版本不一致。'
     }
-    $installerName = "ADB-Mirror-Studio-Setup-$displayVersion-win-x64.exe"
-    $installerPath = Join-Path $installerRoot $installerName
     Write-UninstallPayloadInclude -PayloadDirectory $payloadDirectory -OutputPath $uninstallInclude
 
     $privacyText = Get-Content (Join-Path $commercialRoot 'PRIVACY.md') -Encoding UTF8 -Raw
@@ -81,53 +123,50 @@ try {
     $payloadBytes = (Get-ChildItem $payloadDirectory -Recurse -File | Measure-Object -Property Length -Sum).Sum
     $estimatedSizeKb = [Math]::Ceiling($payloadBytes / 1KB)
 
-    New-Item -ItemType Directory -Path $installerRoot -Force | Out-Null
-    $stagedInstaller = Join-Path $stagingDirectory $installerName
-
-    $compilerArguments = @(
-        '/INPUTCHARSET',
-        'UTF8',
-        '/WX',
-        '/V3',
-        "/DAPP_FILE_VERSION=$fileVersion",
-        "/DAPP_DISPLAY_VERSION=$displayVersion",
-        "/DSOURCE_DIR=$payloadDirectory",
-        "/DLICENSE_FILE=$licensePath",
-        "/DOUTPUT_DIR=$stagingDirectory",
-        "/DUNINSTALL_INCLUDE=$uninstallInclude",
-        "/DESTIMATED_SIZE_KB=$estimatedSizeKb"
-    )
-    if (-not [string]::IsNullOrWhiteSpace($SignCommand)) {
-        if (-not $SignCommand.Contains('%1')) {
-            throw '签名命令必须包含由 NSIS 替换为目标文件路径的 %1 占位符。'
+    $fullInstaller = Build-StagedInstaller -SourceDirectory $payloadDirectory
+    $installers = [Collections.Generic.List[object]]::new()
+    $installers.Add($fullInstaller)
+    $baseVersions = @{}
+    foreach ($archive in $IncrementalFromPortable) {
+        $archivePath = (Get-Item -LiteralPath $archive).FullName
+        $deltaStaging = Join-Path $stagingDirectory ('.delta-' + [Guid]::NewGuid().ToString('N'))
+        $baseDirectory = Join-Path $deltaStaging 'base'
+        $deltaDirectory = Join-Path $deltaStaging 'delta'
+        $manifestPath = Join-Path $deltaStaging 'manifest.json'
+        Expand-Archive -LiteralPath $archivePath -DestinationPath $baseDirectory
+        $baseFileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
+            (Join-Path $baseDirectory 'AdbMirrorStudio.App.dll')).FileVersion
+        if ($baseFileVersion -notmatch '^\d+\.\d+\.\d+\.0$') { throw "无效的增量基线版本：$archivePath" }
+        $baseVersion = Assert-ReleasePayload -PayloadDirectory $baseDirectory -ExpectedFileVersion $baseFileVersion -PassThru
+        $coreComparison = ([version]$baseFileVersion).CompareTo([version]$fileVersion)
+        if ($coreComparison -gt 0 -or ($coreComparison -eq 0 -and [string]::CompareOrdinal($baseVersion, $displayVersion) -ge 0)) {
+            throw "增量基线 $baseVersion 必须早于 $displayVersion。"
         }
-        $compilerArguments += "/DSIGN_COMMAND=$SignCommand"
+        if ($baseVersions.ContainsKey($baseVersion)) { throw "增量基线重复：$baseVersion" }
+        $baseVersions[$baseVersion] = $true
+        Write-IncrementalPayload -BaseDirectory $baseDirectory -TargetDirectory $payloadDirectory `
+            -DeltaDirectory $deltaDirectory -ManifestPath $manifestPath
+        $deltaInstaller = Build-StagedInstaller -SourceDirectory $deltaDirectory -BaseVersion $baseVersion -ManifestPath $manifestPath
+        if ($deltaInstaller.SizeBytes -ge $fullInstaller.SizeBytes) {
+            Write-Warning "跳过 $baseVersion 的增量包，因为它不小于完整安装包。"
+            continue
+        }
+        $installers.Add($deltaInstaller)
     }
-    $compilerArguments += $installerScript
 
-    & $NsisCompilerPath @compilerArguments
-    if ($LASTEXITCODE -ne 0) { throw 'NSIS 编译失败。' }
-    if (-not (Test-Path -LiteralPath $stagedInstaller)) { throw '安装器未生成。' }
-    $installerVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($stagedInstaller)
-    if ($installerVersion.FileVersion -cne $fileVersion -or $installerVersion.ProductVersion -cne $displayVersion `
-        -or $installerVersion.OriginalFilename -cne $installerName) {
-        throw '安装器的版本或原始文件名与便携包不一致。'
-    }
-
-    $signature = Get-AuthenticodeSignature -LiteralPath $stagedInstaller
-    if (-not [string]::IsNullOrWhiteSpace($SignCommand) -and $signature.Status -ne 'Valid') {
-        throw '指定了签名命令，但安装器未通过 Authenticode 签名验证。'
-    }
-    if (Test-Path -LiteralPath $installerPath) { Remove-Item -LiteralPath $installerPath -Force }
-    [IO.File]::Move($stagedInstaller, $installerPath)
-    $hash = Get-FileHash -LiteralPath $installerPath -Algorithm SHA256
-    [pscustomobject]@{
-        Version = $productVersion
-        DisplayVersion = $displayVersion
-        Installer = $installerPath
-        Sha256 = $hash.Hash
-        SizeBytes = (Get-Item -LiteralPath $installerPath).Length
-        SignatureStatus = $signature.Status
+    foreach ($build in $installers) {
+        $installerPath = Join-Path $installerRoot $build.Name
+        if (Test-Path -LiteralPath $installerPath) { Remove-Item -LiteralPath $installerPath -Force }
+        [IO.File]::Move($build.StagedPath, $installerPath)
+        [pscustomobject]@{
+            Version = $productVersion
+            DisplayVersion = $displayVersion
+            BaseVersion = $build.BaseVersion
+            Installer = $installerPath
+            Sha256 = $build.Sha256
+            SizeBytes = $build.SizeBytes
+            SignatureStatus = $build.SignatureStatus
+        }
     }
 }
 finally {

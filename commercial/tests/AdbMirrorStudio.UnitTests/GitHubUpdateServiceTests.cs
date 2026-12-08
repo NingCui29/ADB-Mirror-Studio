@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using AdbMirrorStudio.Application.Updates;
@@ -8,6 +9,25 @@ namespace AdbMirrorStudio.UnitTests;
 
 public sealed class GitHubUpdateServiceTests
 {
+    [Theory]
+    [InlineData(true, "V1.0.0-2026.11.23", 1200, true)]
+    [InlineData(false, "V1.0.0-2026.11.23", 1200, false)]
+    [InlineData(true, "V1.0.0-2026.11.22", 1200, false)]
+    [InlineData(true, "V1.0.0-2026.11.23", 123456, false)]
+    public async Task CheckAsync_OffersSmallerIncrementalInstallerForExactInstalledBuild(
+        bool installed, string current, int patchSize, bool expected)
+    {
+        const string latest = "V1.2.0-2026.11.24";
+        const string delta = "ADB-Mirror-Studio-Update-V1.0.0-2026.11.23-to-" + latest + "-win-x64.exe";
+        using var client = ClientFor(latest, incrementalName: delta, incrementalSize: patchSize);
+        var service = new GitHubUpdateService(client, current, "owner", "repo", allowIncrementalUpdates: installed);
+
+        var update = await service.CheckAsync();
+
+        Assert.NotNull(update.Installer);
+        Assert.Equal(expected ? delta : null, update.IncrementalInstaller?.FileName);
+    }
+
     [Fact]
     public async Task CheckAsync_ReturnsVerifiableInstallerWhenNewerVersionExists()
     {
@@ -245,6 +265,91 @@ public sealed class GitHubUpdateServiceTests
         }
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.PartialContent)]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.RequestedRangeNotSatisfiable)]
+    public async Task DownloadInstallerAsync_ResumesAfterAnInterruptedResponse(HttpStatusCode retryStatus)
+    {
+        var payload = Encoding.UTF8.GetBytes("verified installer payload");
+        const int prefixSize = 8;
+        var calls = 0;
+        using var client = new HttpClient(new StubHandler(request =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                Assert.Null(request.Headers.Range);
+                var prefix = new ByteArrayContent(payload[..prefixSize]);
+                prefix.Headers.ContentLength = payload.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = prefix };
+            }
+            if (calls == 3)
+            {
+                Assert.Null(request.Headers.Range);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
+            }
+            Assert.Equal($"bytes={prefixSize}-", request.Headers.Range?.ToString());
+            if (retryStatus == HttpStatusCode.RequestedRangeNotSatisfiable)
+                return new HttpResponseMessage(retryStatus);
+            var content = new ByteArrayContent(retryStatus == HttpStatusCode.OK ? payload : payload[prefixSize..]);
+            if (retryStatus == HttpStatusCode.PartialContent)
+                content.Headers.ContentRange = new ContentRangeHeaderValue(prefixSize, payload.Length - 1, payload.Length);
+            return new HttpResponseMessage(retryStatus) { Content = content };
+        }));
+        var update = UpdateFor(payload.Length, Convert.ToHexString(SHA256.HashData(payload)));
+        var directory = NewTemporaryDirectory();
+        try
+        {
+            var service = new GitHubUpdateService(client, "V1.0.0", "owner", "repo");
+            await Assert.ThrowsAsync<IOException>(() => service.DownloadInstallerAsync(update, directory));
+            var checkpoint = Assert.Single(Directory.GetFiles(directory));
+            Assert.Equal(payload[..prefixSize], await File.ReadAllBytesAsync(checkpoint));
+
+            var nextSession = new GitHubUpdateService(client, "V1.0.0", "owner", "repo");
+            var result = await nextSession.DownloadInstallerAsync(update, directory);
+            Assert.Equal(payload, await File.ReadAllBytesAsync(result));
+            Assert.Equal(result, Assert.Single(Directory.GetFiles(directory)));
+            Assert.Equal(retryStatus == HttpStatusCode.RequestedRangeNotSatisfiable ? 3 : 2, calls);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public async Task DownloadInstallerAsync_CancelAfterProgressKeepsCheckpointButRejectsAnInvalidRange()
+    {
+        var payload = Encoding.UTF8.GetBytes("verified installer payload");
+        const int prefixSize = 8;
+        var calls = 0;
+        using var cancellation = new CancellationTokenSource();
+        using var client = new HttpClient(new StubHandler(request =>
+        {
+            if (++calls == 1)
+            {
+                var content = new ByteArrayContent(payload[..prefixSize]);
+                content.Headers.ContentLength = payload.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }
+            Assert.Equal($"bytes={prefixSize}-", request.Headers.Range?.ToString());
+            var suffix = new ByteArrayContent(payload[prefixSize..]);
+            suffix.Headers.ContentRange = new ContentRangeHeaderValue(prefixSize - 1, payload.Length - 1, payload.Length);
+            return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = suffix };
+        }));
+        var service = new GitHubUpdateService(client, "V1.0.0", "owner", "repo");
+        var update = UpdateFor(payload.Length, Convert.ToHexString(SHA256.HashData(payload)));
+        var directory = NewTemporaryDirectory();
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DownloadInstallerAsync(
+                update, directory, new InlineProgress(_ => cancellation.Cancel()), cancellation.Token));
+            var path = Assert.Single(Directory.GetFiles(directory));
+            Assert.Equal(prefixSize, new FileInfo(path).Length);
+            await Assert.ThrowsAsync<InvalidDataException>(() => service.DownloadInstallerAsync(update, directory));
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     [Fact]
     public async Task DownloadInstallerAsync_ConcurrentDownloadsDoNotDeleteEachOthersTemporaryFile()
     {
@@ -469,7 +574,9 @@ public sealed class GitHubUpdateServiceTests
     private static HttpClient ClientFor(
         string tag,
         bool includeDigest = true,
-        string? installerTag = null)
+        string? installerTag = null,
+        string incrementalName = "app-win-x64.zip",
+        int incrementalSize = 654321)
     {
         installerTag ??= tag;
         var digestJson = includeDigest ? $"\"sha256:{new string('A', 64)}\"" : "null";
@@ -489,9 +596,9 @@ public sealed class GitHubUpdateServiceTests
               "state": "uploaded"
             },
             {
-              "name": "app-win-x64.zip",
+              "name": "{{incrementalName}}",
               "browser_download_url": "https://github.com/owner/repo/releases/download/{{tag}}/app.zip",
-              "size": 654321,
+              "size": {{incrementalSize}},
               "digest": "sha256:{{new string('B', 64)}}",
               "state": "uploaded"
             }
@@ -525,6 +632,11 @@ public sealed class GitHubUpdateServiceTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) => Task.FromResult(responseFactory(request));
+    }
+
+    private sealed class InlineProgress(Action<UpdateDownloadProgress> report) : IProgress<UpdateDownloadProgress>
+    {
+        public void Report(UpdateDownloadProgress value) => report(value);
     }
 
     private sealed class GatedStream(byte[] payload, TaskCompletionSource enteredRead, Task releaseRead) : MemoryStream(payload)

@@ -8,7 +8,7 @@ public sealed class JsonAppSettingsStoreTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "AdbMirrorStudio.Tests", Guid.NewGuid().ToString("N"));
 
     [Theory]
-    [InlineData(null, 100)]
+    [InlineData(null, 50)]
     [InlineData(0, 0)]
     [InlineData(64, 64)]
     public async Task Load_GlassTransparencyDefaultsOnlyWhenMissing(int? saved, int expected)

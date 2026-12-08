@@ -1168,9 +1168,16 @@
                     <TextBlock Text="{Binding UpdateStatusText}" Style="{StaticResource MaterialCaptionStyle}"
                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                   </StackPanel>
-                  <Button Grid.Column="1" x:Name="UpdateAction" Content="下载更新" Click="DownloadAndInstallUpdate_Click"
-                          Visibility="{Binding CanDownloadAndInstallUpdate, Converter={StaticResource BooleanVisibility}}"
-                          Style="{StaticResource MaterialFilledButtonStyle}" />
+                  <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <Button x:Name="UpdateAction" Content="下载更新" Click="DownloadAndInstallUpdate_Click"
+                            HorizontalAlignment="Right"
+                            Visibility="{Binding CanDownloadAndInstallUpdate, Converter={StaticResource BooleanVisibility}}"
+                            Style="{StaticResource MaterialFilledButtonStyle}" />
+                    <Button x:Name="FullUpdateAction" Content="下载完整包" Click="DownloadFullUpdate_Click"
+                            HorizontalAlignment="Right"
+                            Visibility="{Binding CanDownloadFullUpdate, Converter={StaticResource BooleanVisibility}}"
+                            Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                  </StackPanel>
                   <Button Grid.Column="1" Content="取消下载" Click="CancelUpdateDownload_Click"
                           Visibility="{Binding IsUpdateDownloading, Converter={StaticResource BooleanVisibility}}"
                           Style="{StaticResource MaterialOutlinedButtonStyle}" />

@@ -138,7 +138,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (SetField(ref _isBusy, value))
             {
                 OnPropertyChanged(nameof(IsIdle));
-                OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
+                NotifyUpdateActions();
                 OnPropertyChanged(nameof(CanUseSelectedDevice));
                 OnPropertyChanged(nameof(CanPullRemoteFile));
                 OnPropertyChanged(nameof(CanStartSelectedMirror));
@@ -312,12 +312,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetField(ref _updateAvailable, value))
             {
-                OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
+                NotifyUpdateActions();
             }
         }
     }
     public bool CanDownloadAndInstallUpdate =>
         UpdateAvailable && _availableUpdate?.Installer is not null && !IsBusy && !IsUpdateDownloading;
+    public bool CanDownloadFullUpdate => CanDownloadAndInstallUpdate && _availableUpdate?.IncrementalInstaller is not null;
     public string UpdateReleaseNotes => _availableUpdate?.ReleaseNotes?.Trim() ?? string.Empty;
     public bool HasUpdateReleaseNotes => UpdateAvailable && UpdateReleaseNotes.Length > 0;
     public string LatestUpdateVersion => _availableUpdate?.LatestVersion ?? string.Empty;
@@ -329,7 +330,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetField(ref _isUpdateDownloading, value))
             {
-                OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
+                NotifyUpdateActions();
                 NotifyTasksState();
             }
         }
@@ -1652,10 +1653,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             _availableUpdate = update;
             UpdateAvailable = update.IsUpdateAvailable;
             OnPropertyChanged(nameof(LatestUpdateVersion));
-            OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
+            NotifyUpdateActions();
             UpdateStatusText = update.IsUpdateAvailable
                 ? update.Installer is not null
-                    ? $"发现新版本 {update.LatestVersion}，可直接下载并安装"
+                    ? update.IncrementalInstaller is { } incremental
+                        ? $"发现新版本 {update.LatestVersion}，可下载增量包（{TransferItemViewModel.FormatSize(incremental.Size)}）"
+                        : $"发现新版本 {update.LatestVersion}，可直接下载并安装"
                     : $"发现新版本 {update.LatestVersion}，但没有可验证的 Windows 安装包"
                 : $"当前已是最新版本 {update.CurrentVersion}";
         }
@@ -1664,7 +1667,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             _availableUpdate = null;
             UpdateAvailable = false;
             OnPropertyChanged(nameof(LatestUpdateVersion));
-            OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
+            NotifyUpdateActions();
             UpdateStatusText = $"检查更新失败：{exception.Message}";
         }
         finally
@@ -1676,7 +1679,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task<string?> DownloadAndVerifyUpdateAsync(AppUpdateInfo update)
+    private void NotifyUpdateActions()
+    {
+        OnPropertyChanged(nameof(CanDownloadAndInstallUpdate));
+        OnPropertyChanged(nameof(CanDownloadFullUpdate));
+    }
+
+    public async Task<string?> DownloadAndVerifyUpdateAsync(AppUpdateInfo update, bool useFullInstaller = false)
     {
         if (_disposed || update.Installer is null || !update.IsUpdateAvailable || IsBusy || IsUpdateDownloading) return null;
 
@@ -1688,19 +1697,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         UpdateStatusText = $"正在下载 {update.LatestVersion} 安装包…";
         try
         {
+            long totalBytes = 0;
             var progress = new Progress<UpdateDownloadProgress>(item =>
             {
                 if (_disposed || cancellation.IsCancellationRequested || !ReferenceEquals(_updateDownloadCancellation, cancellation)) return;
                 // A byte count of 100% is not a successful package verification.
                 var percent = Math.Floor(item.Percentage);
-                if (percent <= UpdateDownloadProgress && item.TotalBytes > 0) return;
+                if (totalBytes == item.TotalBytes && percent == UpdateDownloadProgress) return;
+                totalBytes = item.TotalBytes;
                 UpdateDownloadProgress = percent;
                 UpdateStatusText = percent >= 100
                     ? "下载完成，正在校验安装包…"
                     : $"正在下载 {percent:F0}% · {TransferItemViewModel.FormatSize(item.BytesReceived)} / {TransferItemViewModel.FormatSize(item.TotalBytes)}";
             });
             var directory = Path.Combine(DataDirectory, "Updates", update.LatestVersion);
-            var path = await _updates.DownloadInstallerAsync(update, directory, progress, cancellation.Token);
+            var offer = useFullInstaller ? update with { IncrementalInstaller = null } : update;
+            var path = await _updates.DownloadInstallerAsync(offer, directory, progress, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             UpdateDownloadProgress = 100;
             UpdateStatusText = $"{update.LatestVersion} 下载完成，大小和 SHA256 校验通过";

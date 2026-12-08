@@ -2,7 +2,7 @@
 
 Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏、文件传输和环境诊断工作台。界面采用 WinUI 3。ADB、scrcpy 和应用运行时均可随便携包分发。所有功能永久免费，无账户、无试用、无订阅、无激活和功能分级。
 
-> 当前发行版为 `V3.0.2-2026.12.08`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
+> 当前发行版为 `V3.0.3-2026.12.08`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
 
 ## 系统要求
 
@@ -109,11 +109,12 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 - 未处理异常写入本机崩溃日志
 - 默认不包含遥测、广告 SDK 或自动日志上传
 - 首次运行展示设备权限和数据使用说明
-- 通过公开 GitHub Release 检查更新。应用内下载 Windows x64 安装包时会校验文件大小和 SHA-256。连续 30 秒未收到数据时，应用会清理未完成的下载并提示重试。
+- 通过公开 GitHub Release 检查更新。安装版优先下载与当前完整版本匹配且更小的增量包，设置页也可选择下载完整包。增量安装会核对原有发行文件的 SHA-256，并保留用户额外放入安装目录的文件。
+- 两种更新包都支持断点续传。取消、断网或连续 30 秒未收到数据后，可继续下载；服务器不支持当前字节范围时会从头下载。下载完成和启动安装前都会校验文件大小和 SHA-256。
 
 ## 安装或便携运行
 
-[下载 Mirror Studio 3.0.2 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.2-2026.12.08)。两个安装包内容相同，带 ADB 前缀的文件供旧版自动更新使用。
+[下载 Mirror Studio 3.0.3 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.3-2026.12.08)。两个安装包内容相同，带 ADB 前缀的文件供旧版自动更新使用。 已安装版本 `V3.0.2-2026.12.08` 的用户可从发布页手动下载对应的增量安装包。便携版和其他来源版本使用完整发行包。
 
 推荐安装方式：
 
@@ -347,7 +348,7 @@ commercial/
 
 ```text
 commercial\artifacts\release\
-  AdbMirrorStudio-V3.0.2-yyyy.MM.dd-win-x64.zip
+  AdbMirrorStudio-V3.0.3-yyyy.MM.dd-win-x64.zip
 ```
 
 生成安装版：
@@ -358,11 +359,13 @@ commercial\artifacts\release\
 
 安装器脚本会先生成最新便携包，再使用 NSIS 创建当前用户级 x64 安装程序。`-SkipPortableBuild` 会复用当前基础版本下日期最新的本地便携包，安装器沿用通过校验的完整版本。可通过 `ADB_MIRROR_SIGN_COMMAND` 提供包含 `%1` 文件占位符的 Authenticode 签名命令，同时签署安装器与卸载器。
 
+传入 `-IncrementalFromPortable <旧版便携包路径>` 可同时生成从该旧版升级的增量安装器。可传入多个已发布的便携 ZIP，分别生成精确对应的增量包。发布时将增量 EXE 与完整安装 EXE 一同上传到目标 GitHub Release，并将输出的 SHA256 加入校验清单。增量包达到或超过完整安装包大小时，脚本会跳过它。
+
 安装产物：
 
 ```text
 commercial\artifacts\installer\
-  ADB-Mirror-Studio-Setup-V3.0.2-yyyy.MM.dd-win-x64.exe
+  ADB-Mirror-Studio-Setup-V3.0.3-yyyy.MM.dd-win-x64.exe
 ```
 
 ## 第三方组件

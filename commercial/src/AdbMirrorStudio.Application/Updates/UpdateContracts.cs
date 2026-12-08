@@ -6,7 +6,10 @@ public sealed record AppUpdateInfo(
     bool IsUpdateAvailable,
     string ReleaseUrl,
     AppUpdatePackage? Installer,
-    string? ReleaseNotes);
+    string? ReleaseNotes)
+{
+    public AppUpdatePackage? IncrementalInstaller { get; init; }
+}
 
 public sealed record AppUpdatePackage(
     string FileName,

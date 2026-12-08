@@ -13,6 +13,7 @@ using AdbMirrorStudio.Infrastructure.Updates;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using WinRT.Interop;
@@ -83,7 +84,8 @@ public partial class App : Microsoft.UI.Xaml.Application
                 _httpClient,
                 AppVersionInfo.DisplayVersion,
                 "NingCui29",
-                "ADB-Mirror-Studio");
+                "ADB-Mirror-Studio",
+                allowIncrementalUpdates: IsInstallerManaged());
             var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AdbMirrorStudio");
             IAppSettingsStore settings = new JsonAppSettingsStore(Path.Combine(appData, "settings.json"));
             IPerformanceReportStore reports = new JsonPerformanceReportStore(Path.Combine(appData, "PerformanceReports"));
@@ -97,6 +99,28 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             CrashLog.Write(exception);
             throw;
+        }
+    }
+
+    private static bool IsInstallerManaged()
+    {
+        try
+        {
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+            using var installation = hive.OpenSubKey(@"Software\ADB Mirror Studio");
+            using var uninstall = hive.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8AD894DA-F472-495E-9266-D074F1EA586E}_ADBMirrorStudio");
+            return installation?.GetValue("InstallDir") is string directory
+                && Path.IsPathFullyQualified(directory)
+                && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+                    Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(uninstall?.GetValue("DisplayVersion") as string, AppVersionInfo.DisplayVersion, StringComparison.Ordinal)
+                && File.Exists(Path.Combine(directory, "Uninstall.exe"));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            return false;
         }
     }
 

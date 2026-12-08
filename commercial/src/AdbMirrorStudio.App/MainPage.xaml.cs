@@ -1,5 +1,6 @@
 using AdbMirrorStudio.App.ViewModels;
 using AdbMirrorStudio.App.Mirroring;
+using AdbMirrorStudio.Application.Updates;
 using AdbMirrorStudio.Domain.Mirroring;
 using AdbMirrorStudio.Domain.Devices;
 using Microsoft.UI.Xaml;
@@ -1206,18 +1207,22 @@ public sealed partial class MainPage : Page
     }
 
     private string? _verifiedUpdatePath;
+    private bool _useFullUpdate;
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel is null || ViewModel.IsUpdateDownloading) return;
         _verifiedUpdatePath = null;
+        _useFullUpdate = false;
         UpdateAction.Content = "下载更新";
         UpdateAction.IsEnabled = false;
+        FullUpdateAction.IsEnabled = false;
         CheckUpdateAction.IsEnabled = false;
         try { await ViewModel.CheckForUpdatesAsync(); }
         finally
         {
             UpdateAction.IsEnabled = true;
+            FullUpdateAction.IsEnabled = true;
             CheckUpdateAction.IsEnabled = true;
         }
     }
@@ -1229,15 +1234,7 @@ public sealed partial class MainPage : Page
         if (update is null) return;
         if (_verifiedUpdatePath is null)
         {
-            CheckUpdateAction.IsEnabled = false;
-            try
-            {
-                var path = await ViewModel.DownloadAndVerifyUpdateAsync(update);
-                if (_shutdown) return;
-                _verifiedUpdatePath = string.IsNullOrWhiteSpace(path) ? null : path;
-                UpdateAction.Content = _verifiedUpdatePath is null ? "重新下载" : "立即安装";
-            }
-            finally { CheckUpdateAction.IsEnabled = true; }
+            await DownloadUpdateAsync(update);
             return;
         }
 
@@ -1252,7 +1249,7 @@ public sealed partial class MainPage : Page
             DefaultButton = ContentDialogButton.Close
         }.ShowAsync();
         if (result != ContentDialogResult.Primary || _shutdown || installerPath != _verifiedUpdatePath) return;
-        CheckUpdateAction.IsEnabled = UpdateAction.IsEnabled = false;
+        CheckUpdateAction.IsEnabled = UpdateAction.IsEnabled = FullUpdateAction.IsEnabled = false;
         try
         {
             using var verifiedInstaller = await ViewModel.AcquireVerifiedInstallerAsync(update, installerPath);
@@ -1291,11 +1288,32 @@ public sealed partial class MainPage : Page
         {
             if (!_shutdown)
             {
-                CheckUpdateAction.IsEnabled = UpdateAction.IsEnabled = true;
+                CheckUpdateAction.IsEnabled = UpdateAction.IsEnabled = FullUpdateAction.IsEnabled = true;
                 if (_verifiedUpdatePath is null && _selectedSection == "settings")
                     UpdateAction.Focus(FocusState.Programmatic);
             }
         }
+    }
+
+    private async void DownloadFullUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { CanDownloadFullUpdate: true, AvailableUpdate: { } update })
+        {
+            _useFullUpdate = true;
+            await DownloadUpdateAsync(update);
+        }
+    }
+
+    private async Task DownloadUpdateAsync(AppUpdateInfo update)
+    {
+        CheckUpdateAction.IsEnabled = false;
+        try
+        {
+            _verifiedUpdatePath = await ViewModel!.DownloadAndVerifyUpdateAsync(update, _useFullUpdate);
+            if (_shutdown) return;
+            UpdateAction.Content = _verifiedUpdatePath is null ? "继续下载" : "立即安装";
+        }
+        finally { CheckUpdateAction.IsEnabled = true; }
     }
 
     private void CancelUpdateDownload_Click(object sender, RoutedEventArgs e) =>

@@ -29,6 +29,14 @@ CRCCheck on
 !ifndef ESTIMATED_SIZE_KB
   !define ESTIMATED_SIZE_KB 0
 !endif
+!ifdef BASE_DISPLAY_VERSION
+  !ifndef DELTA_MANIFEST
+    !error "DELTA_MANIFEST must point to the incremental payload manifest."
+  !endif
+  !define INSTALLER_NAME "ADB-Mirror-Studio-Update-${BASE_DISPLAY_VERSION}-to-${APP_DISPLAY_VERSION}-win-x64.exe"
+!else
+  !define INSTALLER_NAME "ADB-Mirror-Studio-Setup-${APP_DISPLAY_VERSION}-win-x64.exe"
+!endif
 
 !define APP_NAME "ADB Mirror Studio"
 !define APP_EXE "AdbMirrorStudio.App.exe"
@@ -38,7 +46,7 @@ CRCCheck on
 
 Name "${APP_NAME} ${APP_DISPLAY_VERSION}"
 Caption "${APP_NAME} ${APP_DISPLAY_VERSION} 安装程序"
-OutFile "${OUTPUT_DIR}\ADB-Mirror-Studio-Setup-${APP_DISPLAY_VERSION}-win-x64.exe"
+OutFile "${OUTPUT_DIR}\${INSTALLER_NAME}"
 InstallDir "$LOCALAPPDATA\Programs\ADB Mirror Studio"
 InstallDirRegKey HKCU "${APP_REGISTRY_KEY}" "InstallDir"
 Icon "..\src\AdbMirrorStudio.App\Assets\AppIcon.ico"
@@ -56,7 +64,7 @@ VIAddVersionKey /LANG=1033 "FileVersion" "${APP_FILE_VERSION}"
 VIAddVersionKey /LANG=1033 "CompanyName" "ADB Mirror Studio"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APP_NAME} installer"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (C) 2026 ADB Mirror Studio contributors"
-VIAddVersionKey /LANG=1033 "OriginalFilename" "ADB-Mirror-Studio-Setup-${APP_DISPLAY_VERSION}-win-x64.exe"
+VIAddVersionKey /LANG=1033 "OriginalFilename" "${INSTALLER_NAME}"
 
 !ifdef SIGN_COMMAND
   !finalize '${SIGN_COMMAND}'
@@ -71,8 +79,10 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "ADB-Mirror-Studio-Setup-${APP_DIS
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
+!ifndef BASE_DISPLAY_VERSION
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
+!endif
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -93,6 +103,12 @@ LangString DesktopSectionDescription ${LANG_SIMPCHINESE} "在当前用户桌面�
 LangString DesktopSectionDescription ${LANG_ENGLISH} "Creates a shortcut on the current user's desktop."
 LangString UnsupportedArchitecture ${LANG_SIMPCHINESE} "ADB Mirror Studio 仅支持 Windows x64。"
 LangString UnsupportedArchitecture ${LANG_ENGLISH} "ADB Mirror Studio requires 64-bit Windows."
+LangString SetupAlreadyRunning ${LANG_SIMPCHINESE} "另一个 Mirror Studio 安装或卸载程序正在运行。"
+LangString SetupAlreadyRunning ${LANG_ENGLISH} "Another Mirror Studio installation or uninstallation is running."
+!ifdef BASE_DISPLAY_VERSION
+LangString IncrementalFailed ${LANG_SIMPCHINESE} "无法应用增量更新。请使用完整安装包继续升级。是否打开该版本的下载页面？"
+LangString IncrementalFailed ${LANG_ENGLISH} "The incremental update could not be applied. Use the full installer to continue. Open this release’s download page?"
+!endif
 LangString CloseApplicationPrompt ${LANG_SIMPCHINESE} "安装目录中的 ADB Mirror Studio 正在运行或文件被占用。请先停止录屏并正常退出软件，然后重试。"
 LangString CloseApplicationPrompt ${LANG_ENGLISH} "ADB Mirror Studio in the installation directory is running or its files are in use. Stop recording and exit the application, then retry."
 LangString ClosingApplication ${LANG_SIMPCHINESE} "正在等待当前安装目录中的程序退出…"
@@ -104,6 +120,18 @@ LangString RemoveUserDataPrompt ${LANG_ENGLISH} "Also delete local settings, com
 LangString RemovePerformanceReportsPrompt ${LANG_SIMPCHINESE} "是否删除本机保存的性能检测报告？选择“否”会保留报告历史。$\r$\n$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports"
 LangString RemovePerformanceReportsPrompt ${LANG_ENGLISH} "Delete the saved performance reports? Choose No to keep report history.$\r$\n$LOCALAPPDATA\AdbMirrorStudio\PerformanceReports"
 
+!macro RequireSetupMutex
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\ADB-Mirror-Studio.Setup") p.r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+  ${OrIf} $1 == 183
+    IfSilent +2
+      MessageBox MB_OK|MB_ICONSTOP "$(SetupAlreadyRunning)"
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+!macroend
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "$(UnsupportedArchitecture)"
@@ -111,7 +139,29 @@ Function .onInit
   ${EndIf}
   SetShellVarContext current
   SetRegView 64
+  !insertmacro RequireSetupMutex
+!ifdef BASE_DISPLAY_VERSION
+  ReadRegStr $INSTDIR HKCU "${APP_REGISTRY_KEY}" "InstallDir"
+  ReadRegStr $0 HKCU "${UNINSTALL_REGISTRY_KEY}" "InstallLocation"
+  ReadRegStr $1 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+  ${If} $INSTDIR == ""
+  ${OrIf} $INSTDIR != $0
+  ${OrIf} $1 S!= "${BASE_DISPLAY_VERSION}"
+    Call RejectIncrementalUpdate
+  ${EndIf}
+!endif
 FunctionEnd
+
+!ifdef BASE_DISPLAY_VERSION
+Function RejectIncrementalUpdate
+  IfSilent DeltaAbort
+  MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(IncrementalFailed)" IDNO DeltaAbort
+  ExecShell "open" "${REPOSITORY_URL}/releases/tag/${APP_DISPLAY_VERSION}"
+DeltaAbort:
+  SetErrorLevel 3
+  Abort
+FunctionEnd
+!endif
 
 Function RunCloseInstalledApp
   Exch $R8
@@ -185,9 +235,29 @@ Section "$(MainSectionName)" MainSection
   SectionIn RO
   !insertmacro EnsureApplicationClosed Install
 
+!ifdef BASE_DISPLAY_VERSION
+  InitPluginsDir
+  ClearErrors
+  SetOutPath "$PLUGINSDIR\delta"
+  File /r "${SOURCE_DIR}\*"
+  SetOutPath "$PLUGINSDIR"
+  File "Apply-IncrementalUpdate.ps1"
+  File /oname=delta-manifest.json "${DELTA_MANIFEST}"
+  WriteUninstaller "$PLUGINSDIR\NewUninstall.exe"
+  ${If} ${Errors}
+    Call RejectIncrementalUpdate
+  ${EndIf}
+  nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\Apply-IncrementalUpdate.ps1" -InstallDirectory "$INSTDIR\." -DeltaDirectory "$PLUGINSDIR\delta" -ManifestPath "$PLUGINSDIR\delta-manifest.json" -UninstallerPath "$PLUGINSDIR\NewUninstall.exe"'
+  Pop $0
+  ${If} $0 S!= "0"
+    Call RejectIncrementalUpdate
+  ${EndIf}
+!endif
   SetOutPath "$INSTDIR"
+!ifndef BASE_DISPLAY_VERSION
   File /r "${SOURCE_DIR}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+!endif
 
   ; Keep the existing install location and migrate legacy shell links.
   Rename "$DESKTOP\ADB Mirror Studio.lnk" "$DESKTOP\Mirror Studio.lnk"
@@ -223,18 +293,23 @@ Section "$(MainSectionName)" MainSection
   WriteRegDWORD HKCU "${UNINSTALL_REGISTRY_KEY}" "EstimatedSize" ${ESTIMATED_SIZE_KB}
 SectionEnd
 
+!ifndef BASE_DISPLAY_VERSION
 Section /o "$(DesktopSectionName)" DesktopSection
   CreateShortcut "$DESKTOP\Mirror Studio.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\Assets\AppIcon.ico" 0
 SectionEnd
+!endif
 
+!ifndef BASE_DISPLAY_VERSION
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${MainSection} "$(MainSectionDescription)"
   !insertmacro MUI_DESCRIPTION_TEXT ${DesktopSection} "$(DesktopSectionDescription)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
+!endif
 
 Function un.onInit
   SetShellVarContext current
   SetRegView 64
+  !insertmacro RequireSetupMutex
 FunctionEnd
 
 Section "Uninstall"

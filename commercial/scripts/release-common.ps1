@@ -163,3 +163,37 @@ function Write-UninstallPayloadInclude {
     $lines.Add('!macroend')
     [IO.File]::WriteAllLines($OutputPath, $lines, [Text.UTF8Encoding]::new($false))
 }
+
+function Write-IncrementalPayload {
+    param(
+        [Parameter(Mandatory)][string]$BaseDirectory,
+        [Parameter(Mandatory)][string]$TargetDirectory,
+        [Parameter(Mandatory)][string]$DeltaDirectory,
+        [Parameter(Mandatory)][string]$ManifestPath
+    )
+    $before = @{}
+    $after = @{}
+    foreach ($source in @(@{ Root = $BaseDirectory; Files = $before }, @{ Root = $TargetDirectory; Files = $after })) {
+        $prefix = $source.Root.TrimEnd('\', '/') + '\'
+        foreach ($file in Get-ChildItem -LiteralPath $source.Root -Recurse -File -Force) {
+            $relative = $file.FullName.Substring($prefix.Length)
+            if ($relative -ieq 'Uninstall.exe' -or $source.Files.ContainsKey($relative)) {
+                throw "发行负载包含冲突文件：$relative"
+            }
+            $source.Files[$relative] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        }
+    }
+    New-Item -ItemType Directory -Path $DeltaDirectory -Force | Out-Null
+    $manifest = foreach ($relative in (@($before.Keys) + @($after.Keys) | Sort-Object -Unique)) {
+        $oldHash = $before[$relative]
+        $newHash = $after[$relative]
+        if ($newHash -and $newHash -ne $oldHash) {
+            $destination = Join-Path $DeltaDirectory $relative
+            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $TargetDirectory $relative) -Destination $destination
+        }
+        [pscustomobject]@{ Path = $relative; Before = $oldHash; After = $newHash }
+    }
+    $json = ConvertTo-Json -InputObject @{ Files = @($manifest) } -Depth 3 -Compress
+    [IO.File]::WriteAllText($ManifestPath, $json, [Text.UTF8Encoding]::new($false))
+}
