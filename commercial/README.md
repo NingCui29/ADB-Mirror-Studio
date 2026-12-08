@@ -2,7 +2,7 @@
 
 Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏、文件传输和环境诊断工作台。界面采用 WinUI 3。ADB、scrcpy 和应用运行时均可随便携包分发。所有功能永久免费，无账户、无试用、无订阅、无激活和功能分级。
 
-> 当前发行版为 `V3.0.1-2026.12.08`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
+> 当前发行版为 `V3.0.2-2026.12.08`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
 
 ## 系统要求
 
@@ -26,7 +26,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 - 屏幕镜像在 Studio 内显示设备画面，提供键鼠控制、录屏、截图和全屏。画质预设和音频转发位于设置
 - 任务中心按状态展示镜像、录屏和文件传输任务
 - 成功提示以右下方浮层显示，5 秒后自动收起；错误、警告和处理中提示保留。右键提示可复制状态或打开诊断
-- 外观提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 100%），模糊度可调至 0–100%（默认 100%），对应 10–40 px。窗口宽度小于 900 个逻辑像素时，设备与导航移到内容上方
+- 外观提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 50%），窗后模糊由 Windows 提供。窗口宽度小于 900 个逻辑像素时，设备与导航移到内容上方
 
 ### 设备连接
 
@@ -103,7 +103,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 ### 诊断、设置与隐私
 
 - 检查随包 ADB、scrcpy、mDNS 服务和 PATH 版本冲突
-- 外观可在设置中切换，毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 100%），模糊度可调至 0–100%（默认 100%），对应 10–40 px
+- 外观可在设置中切换，毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 50%），窗后模糊由 Windows 提供
 - 每 5 秒自动刷新；无线连接历史仅保存在本机并始终由用户手动连接
 - 设置使用原子 JSON 写入，降低异常退出导致配置损坏的风险
 - 未处理异常写入本机崩溃日志
@@ -113,7 +113,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 ## 安装或便携运行
 
-[下载 Mirror Studio 3.0.1 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.1-2026.12.08)。两个安装包内容相同，带 ADB 前缀的文件供旧版自动更新使用。
+[下载 Mirror Studio 3.0.2 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.2-2026.12.08)。两个安装包内容相同，带 ADB 前缀的文件供旧版自动更新使用。
 
 推荐安装方式：
 
@@ -347,7 +347,7 @@ commercial/
 
 ```text
 commercial\artifacts\release\
-  AdbMirrorStudio-V3.0.1-yyyy.MM.dd-win-x64.zip
+  AdbMirrorStudio-V3.0.2-yyyy.MM.dd-win-x64.zip
 ```
 
 生成安装版：
@@ -362,7 +362,7 @@ commercial\artifacts\release\
 
 ```text
 commercial\artifacts\installer\
-  ADB-Mirror-Studio-Setup-V3.0.1-yyyy.MM.dd-win-x64.exe
+  ADB-Mirror-Studio-Setup-V3.0.2-yyyy.MM.dd-win-x64.exe
 ```
 
 ## 第三方组件

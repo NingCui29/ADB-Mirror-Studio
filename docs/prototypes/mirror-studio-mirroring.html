@@ -450,17 +450,15 @@
     @media (pointer: fine) {
       #studio-redesign .s-report-trend .s-button { min-height: 25px; padding-block: 3px; }
     }
-    /* Invert around a narrow contrast
-       transfer to match the native per-channel ranges .00–.34 and .66–1.00. */
     #studio-redesign[data-theme="glass"] {
       --subtle: #1b3038;
-      --glass-filter: var(--glass-blur, blur(40px)) saturate(1.35) invert(1) brightness(.34) invert(1);
+      --glass-filter: blur(16px);
       --glass-dialog-fill: var(--glass-window-fill);
       --glass-controls-fill: var(--glass-window-fill);
     }
     #studio-redesign[data-theme="glass"][data-glass-tone="dark"] {
       --subtle: #f1f6fa;
-      --glass-filter: var(--glass-blur, blur(40px)) saturate(1.35) brightness(.34);
+      --glass-filter: blur(16px);
       --glass-dialog-fill: var(--glass-window-fill);
       --glass-controls-fill: var(--glass-window-fill);
     }
@@ -571,10 +569,10 @@
         { name: '文件', package: 'com.google.android.documentsui' },
       ];
       const durationOptions = [[30,'30 秒'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟']];
-      const appearances = [['glass','毛玻璃','高斯模糊'],['light','暖灰','#F6F3ED'],['dark','石墨灰','#17181A']];
-      const releasedVersion = 'V3.0.0-2026.12.07';
+      const appearances = [['glass','毛玻璃','系统模糊'],['light','暖灰','#F6F3ED'],['dark','石墨灰','#17181A']];
+      const releasedVersion = 'V3.0.2-2026.12.08';
       const state = {
-        page: 'mirror', device: 'pixel', theme: 'glass', glassTone: 'system', glassBlur: 40, glassAmount: 100, preset: 'balanced', audio: true, autoScan: true,
+        page: 'mirror', device: 'pixel', theme: 'glass', glassTone: 'system', glassAmount: 50, preset: 'balanced', audio: true, autoScan: true,
         mirror: new Map([
           ['pixel', { preset: 'balanced', audio: true, recording: false }],
           ['galaxy', { preset: 'demo', audio: true, recording: true }],
@@ -607,7 +605,7 @@
       })[kind] + '">' + choices.map(([value, label]) => '<button type="button" class="cursor-interaction" data-switch="' + kind + '" data-value="' + value + '" aria-pressed="' + (value === current) + '">' + label + '</button>').join('') + '</div>';
       const appearanceKey = 'mirror-studio.prototype.appearance.v1';
       function storeView() {
-        const privateContent = { theme: state.theme, glassTone: state.glassTone, glassBlur: state.glassBlur, glassAmount: state.glassAmount };
+        const privateContent = { theme: state.theme, glassTone: state.glassTone, glassAmount: state.glassAmount };
         if (!window.openai?.setWidgetState) {
           try { localStorage.setItem(appearanceKey, JSON.stringify(privateContent)); } catch {}
           return;
@@ -1137,7 +1135,7 @@
             '</small></span></label>').join('') + '</div></fieldset>' + (state.theme === 'glass'
               ? '<div class="s-settings-row"><span>毛玻璃色调</span>' +
                 switcher('glassTone',[['system','跟随系统'],['light','亮色'],['dark','深色']],state.glassTone) +
-                '</div><label class="s-settings-row"><span>模糊度<small class="s-meta" style="display:block">从轻微到强烈</small></span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃模糊度" data-field="glassBlur" min="0" max="100" step="1" style="width:180px;touch-action:pan-y" value="' + Math.round((state.glassBlur - 10) / 0.3) + '"><output style="width:46px;text-align:right">' + Math.round((state.glassBlur - 10) / 0.3) + '%</output></span></label><label class="s-settings-row"><span>透明度</span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃透明度" data-field="glassAmount" min="0" max="100" step="any" style="width:180px;touch-action:pan-y" value="' + state.glassAmount + '"><output style="width:46px;text-align:right">' + state.glassAmount + '%</output></span></label>' : '');
+                '</div><label class="s-settings-row"><span>透明度</span><span style="display:flex;align-items:center;gap:10px"><input type="range" aria-label="毛玻璃透明度" data-field="glassAmount" min="0" max="100" step="any" style="width:180px;touch-action:pan-y" value="' + state.glassAmount + '"><output style="width:46px;text-align:right">' + state.glassAmount + '%</output></span></label>' : '');
         const preferences = '<section><h2>设备与镜像</h2>' +
           '<label class="s-settings-row"><span>自动刷新设备</span><input type="checkbox" data-field="autoScan"' + (state.autoScan ? ' checked' : '') + '></label>' +
           '<label class="s-settings-row"><span>默认镜像预设</span>' +
@@ -1515,18 +1513,11 @@
       let glassFrame = 0;
       function applyGlassAmount() {
         glassFrame = 0;
-        root.style.setProperty('--glass-blur', 'blur(' + state.glassBlur + 'px)');
         root.dataset.reduceGlass = String(state.glassAmount === 0);
         root.style.setProperty('--glass-alpha', String(1 - state.glassAmount / 100));
         root.style.setProperty('--modal-scrim', 'transparent');
       }
       root.addEventListener('input',(event) => {
-        if (event.target.dataset.field === 'glassBlur') {
-          state.glassBlur = 10 + event.target.valueAsNumber * 0.3;
-          event.target.nextElementSibling.textContent = event.target.value + '%';
-          if (!glassFrame) glassFrame = requestAnimationFrame(applyGlassAmount);
-          return;
-        }
         if (event.target.dataset.field === 'glassAmount') {
           state.glassAmount = Math.round(event.target.valueAsNumber);
           event.target.nextElementSibling.textContent = state.glassAmount + '%';
@@ -1560,7 +1551,7 @@
       root.addEventListener('change',(event) => {
         const element = event.target;
         const key = element.dataset.field;
-        if (key === 'glassAmount' || key === 'glassBlur') { storeView(); return; }
+        if (key === 'glassAmount') { storeView(); return; }
         if (key === 'file-picker') { queueFiles(element.files); return; }
         if (['audio','autoScan'].includes(key)) { state[key] = element.checked; return; }
         if (key === 'duration') state.duration = Number(element.value);
@@ -1625,7 +1616,6 @@
         if (['live','report'].includes(selection?.performance)) state.performance = selection.performance;
         if (appearances.some(([key]) => key === theme)) state.theme = theme;
         if (['system','light','dark'].includes(saved?.privateContent?.glassTone)) state.glassTone = saved?.privateContent?.glassTone;
-        if (Number.isFinite(saved?.privateContent?.glassBlur)) state.glassBlur = Math.max(10, Math.min(40, saved.privateContent.glassBlur));
         if (Number.isFinite(saved?.privateContent?.glassAmount)) state.glassAmount = Math.max(0, Math.min(100, saved.privateContent.glassAmount));
         if (saved?.privateContent?.reduceGlass === true) state.glassAmount = 0;
       }

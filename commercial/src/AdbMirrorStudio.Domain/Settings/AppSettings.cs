@@ -10,7 +10,7 @@ public sealed record AppSettings(
     bool FirstRunCompleted = false,
     bool AutoReconnect = false,
     bool HasConnectedBefore = false,
-    int GlassTransparency = 100)
+    int GlassTransparency = 50)
 {
     public string Theme { get; init; } = string.IsNullOrWhiteSpace(Theme) ? "GlassSystem" : Theme;
 
@@ -27,7 +27,6 @@ public sealed record AppSettings(
         init => _shellCommandHistory = value ?? [];
     }
     public bool PerformanceMonitoringEnabled { get; init; }
-    public float GlassBlur { get; init; } = 40;
     public bool FollowGlassSystem { get; init; }
     public bool PreferDarkGlass { get; init; }
     public bool ReduceGlassTransparency { get; init; }

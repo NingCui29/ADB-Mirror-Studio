@@ -6,30 +6,11 @@ using Microsoft.UI.Xaml.Hosting;
 
 namespace AdbMirrorStudio.App;
 
-// Apply the same per-pixel transfer to both composition APIs. The RGB
-// channels share one slope, preserving hue. Alpha and user tint stay separate.
-internal static class GlassToneMap
-{
-    internal static LinearTransferEffect Protect(Windows.Graphics.Effects.IGraphicsEffectSource source, bool dark)
-    {
-        const float slope = 0.34f;
-        float offset = dark ? 0f : 0.66f;
-        return new LinearTransferEffect
-        {
-            Source = new SaturationEffect { Source = source, Saturation = 1.35f },
-            RedSlope = slope, GreenSlope = slope, BlueSlope = slope,
-            RedOffset = offset, GreenOffset = offset, BlueOffset = offset,
-            AlphaDisable = true, ClampOutput = true
-        };
-    }
-}
-
 public sealed partial class StudioBlurBrush : XamlCompositionBrushBase
 {
     private CompositionEffectBrush? _effect;
     private CompositionBackdropBrush? _source;
     private CompositionColorBrush? _tint;
-    private float _radius;
     private MainWindow? _window;
     private Windows.UI.Color _color;
 
@@ -37,15 +18,12 @@ public sealed partial class StudioBlurBrush : XamlCompositionBrushBase
     {
         var window = _window;
         _color = FallbackColor;
-        _radius = 0;
         if (window is { UsesGlass: true, SystemEffectsEnabled: true })
         {
             _color = MainWindow.OpaqueCanvas(window.UsesDarkColors);
             _color.A = StudioPopupMaterial.OverlayAlpha(window.GlassTransparency);
-            _radius = window.GlassBlur;
         }
         if (_tint is not null) _tint.Color = _color;
-        _effect?.Properties.InsertScalar("Blur.BlurAmount", _radius);
     }
 
     protected override void OnConnected()
@@ -57,13 +35,13 @@ public sealed partial class StudioBlurBrush : XamlCompositionBrushBase
         _source = compositor.CreateBackdropBrush();
         _tint = compositor.CreateColorBrush(_color);
         // An opaque scene prevents the original sharp labels showing through
-        // a partially transparent blur. Only the blurred result is tone mapped.
+        // a partially transparent blur. The tint is composited after the blur.
         bool dark = FallbackColor.R < 128;
         var backing = MainWindow.OpaqueCanvas(dark);
         var sample = new CompositionEffectSourceParameter("Source");
         var blur = new GaussianBlurEffect
         {
-            Name = "Blur", BlurAmount = _radius, BorderMode = EffectBorderMode.Hard,
+            BlurAmount = 16, BorderMode = EffectBorderMode.Hard,
             Source = new CompositeEffect
             {
                 Sources = { new ColorSourceEffect { Color = backing }, sample }
@@ -71,9 +49,9 @@ public sealed partial class StudioBlurBrush : XamlCompositionBrushBase
         };
         var overlay = new CompositeEffect
         {
-            Sources = { GlassToneMap.Protect(blur, dark), new CompositionEffectSourceParameter("Tint") }
+            Sources = { blur, new CompositionEffectSourceParameter("Tint") }
         };
-        using var factory = compositor.CreateEffectFactory(overlay, new[] { "Blur.BlurAmount" });
+        using var factory = compositor.CreateEffectFactory(overlay);
         _effect = factory.CreateBrush();
         _effect.SetSourceParameter("Source", _source);
         _effect.SetSourceParameter("Tint", _tint);

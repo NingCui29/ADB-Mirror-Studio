@@ -36,17 +36,11 @@ public sealed partial class MainPage : Page
         _systemEffects.ColorValuesChanged += SystemToneChanged;
         _systemEffects.AdvancedEffectsEnabledChanged += SystemEffectsChanged;
         GlassAmount.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(GlassPointerChanged), true);
-        GlassBlur.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(GlassPointerChanged), true);
         GlassAmount.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(GlassPointerChanged), true);
-        GlassBlur.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(GlassPointerChanged), true);
         GlassAmount.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(GlassPointerEnded), true);
-        GlassBlur.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(GlassPointerEnded), true);
         GlassAmount.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(GlassPointerEnded), true);
-        GlassBlur.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(GlassPointerEnded), true);
         GlassAmount.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(GlassPointerEnded), true);
-        GlassBlur.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(GlassPointerEnded), true);
         GlassAmount.Unloaded += (_, _) => _glassContact = false;
-        GlassBlur.Unloaded += (_, _) => _glassContact = false;
         PerformanceArea.Children.Remove(QuickMonitoring);
         DialogContentParking.Children.Add(QuickMonitoring);
         _performanceTabs = PerformanceWorkspace.TakeViewSwitcher();
@@ -159,8 +153,6 @@ public sealed partial class MainPage : Page
             if (_shutdown) return;
             _glassTheme = ViewModel.FollowGlassSystem ? "GlassSystem" : ViewModel.PreferDarkGlass ? "GlassDark" : "Glass";
             GlassAmount.Value = ViewModel.GlassTransparency;
-            GlassBlur.Value = ViewModel.GlassBlurPercent;
-            GlassBlur.ValueChanged += GlassAmount_Changed;
             PreviewGlassAmount();
             GlassAmount.ValueChanged += GlassAmount_Changed;
             ApplyTheme(ViewModel.Theme, updateSelector: true);
@@ -212,11 +204,10 @@ public sealed partial class MainPage : Page
         DeviceMoreButton.Flyout?.Hide();
         DevicePickerButton.ContextFlyout?.Hide();
         MirrorSettingsButton.Flyout?.Hide();
-        GlassBlur.ValueChanged -= GlassAmount_Changed;
         GlassAmount.ValueChanged -= GlassAmount_Changed;
         if (_glassFramePending) Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RenderGlassAmount;
         _glassSaveTimer?.Stop();
-        if (ViewModel is { } settingsModel) { await settingsModel.SetGlassTransparencyAsync(GlassPercent); await settingsModel.SetGlassBlurAsync((int)GlassBlur.Value); }
+        if (ViewModel is { } settingsModel) await settingsModel.SetGlassTransparencyAsync(GlassPercent);
         _systemEffects.ColorValuesChanged -= SystemToneChanged;
         _systemEffects.AdvancedEffectsEnabledChanged -= SystemEffectsChanged;
         IsEnabled = false;
@@ -1363,12 +1354,10 @@ public sealed partial class MainPage : Page
     private void PreviewGlassAmount()
     {
         int value = GlassPercent;
-        GlassBlurLabel.Text = $"{GlassBlur.Value:0}%";
         GlassAmountLabel.Text = $"{value}%";
         if (Microsoft.UI.Xaml.Application.Current is App { MainWindow: { } window })
         {
             bool changedEndpoint = window.ReduceGlassTransparency != (value == 0);
-            window.PreviewBlur(ViewModels.MainViewModel.BlurRadius((int)GlassBlur.Value));
             window.PreviewTransparency(value);
             if (changedEndpoint) UpdateGlassNotice();
         }
@@ -1396,7 +1385,6 @@ public sealed partial class MainPage : Page
                     return;
                 }
                 await model.SetGlassTransparencyAsync(GlassPercent);
-                await model.SetGlassBlurAsync((int)GlassBlur.Value);
             };
         }
         _glassSaveTimer.Stop();
@@ -1461,7 +1449,7 @@ public sealed partial class MainPage : Page
                     darkGlass ? (byte)24 : (byte)243, darkGlass ? (byte)26 : (byte)237)
                 : Microsoft.UI.ColorHelper.FromArgb(127, 0, 0, 0));
         UpdateGlassNotice();
-        GlassBlurSetting.Visibility = GlassAmountSetting.Visibility = GlassToneSetting.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        GlassAmountSetting.Visibility = GlassToneSetting.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
         if (glass)
         {
             var resources = Microsoft.UI.Xaml.Application.Current.Resources;

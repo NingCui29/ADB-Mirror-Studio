@@ -315,7 +315,7 @@ public sealed partial class MainViewModelBehaviorTests
     [InlineData(false, 101, 100)]
     public async Task GlassAmount_RestoresPreferenceAndMigratesLegacyFlag(bool reduced, int saved, int expected)
     {
-        Assert.Equal(100, AppSettings.Default.GlassTransparency);
+        Assert.Equal(50, AppSettings.Default.GlassTransparency);
         var store = new FakeSettings { Settings = AppSettings.Default with
         {
             GlassTransparency = saved, ReduceGlassTransparency = reduced, AutoRefresh = false

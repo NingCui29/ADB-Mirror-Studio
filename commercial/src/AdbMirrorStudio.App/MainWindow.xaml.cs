@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
     internal string Appearance { get; private set; } = "GlassDark";
     internal bool UsesGlass => Appearance is "Glass" or "GlassDark";
     internal bool UsesDarkColors => Appearance is "Dark" or "GlassDark";
-    internal int GlassTransparency { get; private set; } = 100;
+    internal int GlassTransparency { get; private set; } = 50;
     internal void PreviewTransparency(int value)
     {
         value = Math.Clamp(value, 0, 100);
@@ -80,17 +80,6 @@ public sealed partial class MainWindow : Window
     }
 
     private readonly Dictionary<SolidColorBrush, Windows.UI.Color> _originalColors = new();
-
-    internal float GlassBlur { get; private set; } = 40;
-
-    internal void PreviewBlur(float value)
-    {
-        value = Math.Clamp(value, 10f, 40f);
-        if (GlassBlur == value) return;
-        GlassBlur = value;
-        if (SystemBackdrop is StudioWindowBackdrop backdrop) backdrop.SetBlur(value);
-        AppearanceChanged?.Invoke();
-    }
 
     private void ApplyGlassPalette()
     {
@@ -156,8 +145,7 @@ public sealed partial class MainWindow : Window
         if (glass)
         {
             if (SystemBackdrop is not StudioWindowBackdrop backdrop || backdrop.IsDark != UsesDarkColors)
-                SystemBackdrop = new StudioWindowBackdrop(UsesDarkColors, GlassTransparency, GlassBlur, WindowNative.GetWindowHandle(this));
-            else backdrop.SetBlur(GlassBlur);
+                SystemBackdrop = new StudioWindowBackdrop(UsesDarkColors, GlassTransparency, WindowNative.GetWindowHandle(this));
         }
         else if (SystemBackdrop is not null) SystemBackdrop = null;
         if (UsesGlass) WindowSurface.Background = new SolidColorBrush(OpaqueCanvas(UsesDarkColors));
@@ -243,7 +231,7 @@ public sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class StudioWindowBackdrop(bool dark, int transparency, float blur, nint hwnd) : SystemBackdrop
+internal sealed class StudioWindowBackdrop(bool dark, int transparency, nint hwnd) : SystemBackdrop
 {
     public bool IsDark { get; } = dark;
     private static nint _dispatcherController;
@@ -251,7 +239,6 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, float bl
     private static extern int CreateDispatcherQueueController(QueueOptions options, out nint controller);
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct QueueOptions { public int Size, ThreadType, Apartment; }
-    private float _radius = blur;
     private int _amount = transparency;
     private Windows.UI.Composition.Compositor? _compositor;
     private Windows.UI.Composition.CompositionBackdropBrush? _host;
@@ -276,7 +263,7 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, float bl
     private static extern nint CreateRectRgn(int x, int y, int right, int bottom);
     [System.Runtime.InteropServices.DllImport("gdi32.dll")]
     private static extern bool DeleteObject(nint obj);
-    private void SetTransparentComposition(bool clear)
+    private static void SetTransparentComposition(nint hwnd, bool clear)
     {
         int enabled = clear ? 1 : 0;
         DwmSetWindowAttribute(hwnd, 17, ref enabled, sizeof(int));
@@ -286,38 +273,25 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, float bl
         finally { if (info.Region != 0) DeleteObject(info.Region); }
     }
 
-    public void SetBlur(float value)
-    {
-
-        _radius = Math.Clamp(value, 10f, 40f);
-        _effect?.Properties.InsertScalar("Blur.BlurAmount", _radius);
-    }
-
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop target, XamlRoot root)
     {
         base.OnTargetConnected(target, root);
-        SetTransparentComposition(true);
+        SetTransparentComposition(hwnd, true);
         if (Windows.System.DispatcherQueue.GetForCurrentThread() is null)
             System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(
                 new QueueOptions { Size = 12, ThreadType = 2, Apartment = 2 }, out _dispatcherController));
         _compositor = new Windows.UI.Composition.Compositor();
         _host = _compositor.CreateHostBackdropBrush();
         _tint = _compositor.CreateColorBrush();
-        var gaussian = new Microsoft.Graphics.Canvas.Effects.GaussianBlurEffect
-        {
-            Name = "Blur", BlurAmount = _radius, BorderMode = Microsoft.Graphics.Canvas.Effects.EffectBorderMode.Hard,
-            Source = new Windows.UI.Composition.CompositionEffectSourceParameter("Source")
-        };
         var blend = new Microsoft.Graphics.Canvas.Effects.CompositeEffect
         {
-            Sources = { GlassToneMap.Protect(gaussian, IsDark), new Windows.UI.Composition.CompositionEffectSourceParameter("Tint") }
+            Sources = { new Windows.UI.Composition.CompositionEffectSourceParameter("Source"), new Windows.UI.Composition.CompositionEffectSourceParameter("Tint") }
         };
-        using var factory = _compositor.CreateEffectFactory(blend, new[] { "Blur.BlurAmount" });
+        using var factory = _compositor.CreateEffectFactory(blend);
         _effect = factory.CreateBrush();
         _effect.SetSourceParameter("Source", _host);
         _effect.SetSourceParameter("Tint", _tint);
         SetTransparency(_amount);
-        SetBlur(_radius);
         target.SystemBackdrop = _effect;
     }
 
@@ -325,7 +299,7 @@ internal sealed class StudioWindowBackdrop(bool dark, int transparency, float bl
 
     protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop target)
     {
-        SetTransparentComposition(false);
+        SetTransparentComposition(hwnd, false);
         target.SystemBackdrop = null;
         _effect?.Dispose();
         _host?.Dispose();
