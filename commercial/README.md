@@ -114,7 +114,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 ## 安装或便携运行
 
-[下载 Mirror Studio 3.0.3 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.3-2026.12.08)。两个安装包内容相同，带 ADB 前缀的文件供旧版自动更新使用。 已安装版本 `V3.0.2-2026.12.08` 的用户可从发布页手动下载对应的增量安装包。便携版和其他来源版本使用完整发行包。
+[下载 Mirror Studio 3.0.3 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.3-2026.12.08)。已安装 `V3.0.2-2026.12.08` 的用户可参照首页的[增量升级步骤](../README.md#增量升级步骤)。覆盖升级、修复安装和全新安装的适用条件见[何时使用完整安装包](../README.md#何时使用完整安装包)。
 
 推荐安装方式：
 
