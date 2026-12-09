@@ -23,17 +23,19 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
     public SoftwareBitmapSource? Source => Ready ? _video?.Source : null;
     public bool Ready { get; private set; }
     public bool ReadOnly { get; private set; }
+    public bool UsesUhid => _connection?.UsesUhid == true;
     public bool Ended { get; private set; }
     public bool IsRecording { get { lock (_recordingLock) return _recording is not null; } }
     public string? Error { get; private set; }
     public string? Notice { get; private set; }
+    public string? ControlNotice { get; private set; }
     public event Action<EmbeddedMirrorPlayback>? Changed;
     public event Action<string, string, DateTimeOffset, string?>? RecordingFinished;
 
-    public void Start(MirrorProfile profile)
+    public void Start(MirrorProfile profile, bool useUhid)
     {
         ReadOnly = profile.ReadOnly;
-        _run = RunAsync(profile, _lifetime.Token);
+        _run = RunAsync(profile, useUhid && !ReadOnly, _lifetime.Token);
     }
 
     public void SetAudioSelected(bool selected)
@@ -43,12 +45,13 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         _audio?.SetSelected(selected);
     }
 
-    private async Task RunAsync(MirrorProfile profile, CancellationToken token)
+    private async Task RunAsync(MirrorProfile profile, bool useUhid, CancellationToken token)
     {
         try
         {
             _connection = await EmbeddedMirrorConnection.ConnectAsync(
-                Path.Combine(AppContext.BaseDirectory, "Tools"), Serial, profile, token);
+                Path.Combine(AppContext.BaseDirectory, "Tools"), Serial, profile, useUhid, token);
+            if (useUhid && !_connection.UsesUhid) ControlNotice = "设备无法启用 UHID，已使用触控模式";
             if (profile.AudioEnabled) _audioTask = PlayAudioAsync(_connection, token);
             while (!token.IsCancellationRequested)
             {
@@ -99,7 +102,15 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
             _video = null;
             Changed?.Invoke(this);
             video?.Dispose();
-            if (_connection is not null) await _connection.DisposeAsync();
+            if (_connection is { } connection)
+            {
+                await connection.DisposeAsync();
+                if (!token.IsCancellationRequested && connection.UhidControlFailed)
+                {
+                    Error = "设备无法启用 UHID 键鼠。请在镜像工具栏切回触控模式后重试。";
+                    Changed?.Invoke(this);
+                }
+            }
             if (_audioTask is not null) await _audioTask;
             _connection = null;
             _lifetime.Dispose();
@@ -212,10 +223,37 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         SendAsync((connection, token) => connection.KeyAsync(key, down, meta, token));
     public Task TextAsync(string text) => SendAsync((connection, token) => connection.TextAsync(text, token));
 
-    private Task SendAsync(Func<CancellationToken, Task> send) => SendAsync((_, token) => send(token));
-    private async Task SendAsync(Func<EmbeddedMirrorConnection, CancellationToken, Task> send)
+    public Task UhidKeyboardAsync(byte modifiers, byte[] keys) =>
+        SendAsync((connection, token) => connection.UhidKeyboardAsync(modifiers, keys, token), requiresFrame: false);
+
+    public Task UhidConsumerKeyAsync(ushort usage) =>
+        SendAsync((connection, token) => connection.UhidConsumerKeyAsync(usage, token));
+
+    public Task UhidMouseAsync(byte buttons, int x = 0, int y = 0, int wheel = 0, int pan = 0) =>
+        SendAsync((connection, token) => connection.UhidMouseAsync(buttons, x, y, wheel, pan, token), requiresFrame: false);
+
+    public async Task<bool> SetUhidModeAsync(bool enabled)
     {
-        if (!Ready || _connection is not { } connection || _stopping) return;
+        if (!Ready || ReadOnly || Ended || _stopping || _connection is not { } connection) return false;
+        try
+        {
+            if (!await connection.SetUhidModeAsync(enabled, _lifetime.Token)) return false;
+            if (Ended || _stopping) return false;
+            ControlNotice = null;
+            return true;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return false; }
+        catch (Exception error) when (error is IOException or ObjectDisposedException)
+        {
+            if (!Ended && !_stopping) await FailAsync(error.Message);
+            return false;
+        }
+    }
+
+    private Task SendAsync(Func<CancellationToken, Task> send) => SendAsync((_, token) => send(token));
+    private async Task SendAsync(Func<EmbeddedMirrorConnection, CancellationToken, Task> send, bool requiresFrame = true)
+    {
+        if ((requiresFrame && !Ready) || _connection is not { } connection || _stopping || Ended) return;
         try { await send(connection, _lifetime.Token); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or ObjectDisposedException)

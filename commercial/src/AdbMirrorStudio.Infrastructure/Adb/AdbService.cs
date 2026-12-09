@@ -461,8 +461,11 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
                 TimeSpan.FromSeconds(30), cancellationToken);
             systemPackages.UnionWith(ParsePackageNames(systemResult.StandardOutput));
         }
-        return ParsePackageNames(result.StandardOutput)
-            .Select(package => new InstalledApp(package, systemPackages.Contains(package)))
+        var packages = ParsePackageNames(result.StandardOutput).ToArray();
+        if (packages.Length == 0) return [];
+        var labels = await ReadAppLabelsAsync(serial.Trim(), includeSystemApps, cancellationToken);
+        return packages
+            .Select(package => new InstalledApp(package, systemPackages.Contains(package), labels.GetValueOrDefault(package)))
             .OrderBy(app => app.PackageName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }

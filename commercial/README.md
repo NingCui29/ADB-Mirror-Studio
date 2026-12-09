@@ -2,7 +2,7 @@
 
 Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏、文件传输和环境诊断工作台。界面采用 WinUI 3。ADB、scrcpy 和应用运行时均可随便携包分发。所有功能永久免费，无账户、无试用、无订阅、无激活和功能分级。
 
-> 当前发行版为 `V3.0.3-2026.12.08`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
+> 当前发行版为 `V3.1.0-2026.12.09`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
 
 ## 系统要求
 
@@ -23,7 +23,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 [查看确认版交互原型](../docs/prototypes/mirror-studio-mirroring.html)
 
 - 左侧的设备选择器支持按名称、序列号、IP 或状态搜索。切换工作区时保持当前目标
-- 屏幕镜像在 Studio 内显示设备画面，提供键鼠控制、录屏、截图和全屏。画质预设和音频转发位于设置
+- 屏幕镜像在 Studio 内显示设备画面，提供键鼠控制、录屏、截图和全屏。镜像底部工具栏集中显示会话状态、控制模式和操作。画质、音频转发位于设置
 - 任务中心按状态展示镜像、录屏和文件传输任务
 - 成功提示以右下方浮层显示，5 秒后自动收起；错误、警告和处理中提示保留。右键提示可复制状态或打开诊断
 - 外观提供毛玻璃、暖灰（`#F6F3ED`）和石墨灰（`#17181A`）。毛玻璃默认跟随系统明暗，也可固定为亮色或深色。透明度可调至 0–100%（默认 50%），窗后模糊由 Windows 提供。窗口宽度小于 900 个逻辑像素时，设备与导航移到内容上方
@@ -114,7 +114,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 ## 安装或便携运行
 
-[下载 Mirror Studio 3.0.3 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.3-2026.12.08)。已安装 `V3.0.2-2026.12.08` 的用户可参照首页的[增量升级步骤](../README.md#增量升级步骤)。覆盖升级、修复安装和全新安装的适用条件见[何时使用完整安装包](../README.md#何时使用完整安装包)。
+[下载 Mirror Studio 3.1.0 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.1.0-2026.12.09)。已安装 `V3.0.3-2026.12.08` 的用户可参照首页的[增量升级步骤](../README.md#增量升级步骤)。覆盖升级、修复安装和全新安装的适用条件见[何时使用完整安装包](../README.md#何时使用完整安装包)。
 
 推荐安装方式：
 
@@ -243,7 +243,11 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 - 确认设备状态为“在线”。
 - 在“设置 → 系统健康”检查 scrcpy 及其 DLL。
 - 尝试“流畅”预设并关闭录屏。
-- 某些厂商设备需要额外启用“USB 调试（安全设置）”才能注入触摸和键盘事件。
+
+### 投屏可见但键鼠无法控制
+
+- 某些厂商设备需要额外启用“USB 调试（安全设置）”才能用默认模式注入触摸和键盘事件。
+- 新设备默认使用触控模式。支持 UHID 的设备可在镜像底部工具栏选择“UHID 键鼠”，选择会按设备保存。普通的 USB 调试或无线调试即可连接。点击画面捕获鼠标，按 Esc 释放。键盘布局由 Android 的实体键盘设置决定。
 
 ### APK 安装失败
 
@@ -348,7 +352,7 @@ commercial/
 
 ```text
 commercial\artifacts\release\
-  AdbMirrorStudio-V3.0.3-yyyy.MM.dd-win-x64.zip
+  AdbMirrorStudio-V3.1.0-yyyy.MM.dd-win-x64.zip
 ```
 
 生成安装版：
@@ -365,7 +369,7 @@ commercial\artifacts\release\
 
 ```text
 commercial\artifacts\installer\
-  ADB-Mirror-Studio-Setup-V3.0.3-yyyy.MM.dd-win-x64.exe
+  ADB-Mirror-Studio-Setup-V3.1.0-yyyy.MM.dd-win-x64.exe
 ```
 
 ## 第三方组件

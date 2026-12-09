@@ -31,6 +31,7 @@ public sealed record AppSettings(
     public bool PreferDarkGlass { get; init; }
     public bool ReduceGlassTransparency { get; init; }
     public bool MirrorAudioEnabled { get; init; } = true;
+    public string[] MirrorUhidDeviceSerials { get; init; } = [];
 
     public AppSettings UpgradeConnectionHistory()
     {

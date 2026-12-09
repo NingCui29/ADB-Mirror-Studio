@@ -825,13 +825,6 @@ public sealed partial class MainPage : Page
     private void CancelShellCommand_Click(object sender, RoutedEventArgs e) =>
         ViewModel?.CancelDeviceShellCommand();
 
-    private void ShellTemplate_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is not { } model || sender is not Button { Tag: string command }) return;
-        model.ShellCommand = command;
-        ShellCommandBox.Focus(FocusState.Programmatic);
-    }
-
     private void ClearShellOutput_Click(object sender, RoutedEventArgs e) =>
         ViewModel?.ClearShellOutput();
 
@@ -848,10 +841,17 @@ public sealed partial class MainPage : Page
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
     }
 
-    private void ShellHistory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ShellCommandOption_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ViewModel is not { } model || sender is not ComboBox { SelectedItem: string command } history) return;
-        history.SelectedIndex = -1;
+        if (ViewModel is not { } model || sender is not ComboBox selector) return;
+        var command = selector.SelectedItem switch
+        {
+            ComboBoxItem { Tag: string preset } => preset,
+            string history => history,
+            _ => null
+        };
+        if (command is null) return;
+        selector.SelectedIndex = -1;
         model.ShellCommand = command;
         ShellCommandBox.Focus(FocusState.Programmatic);
         ShellCommandBox.Select(ShellCommandBox.Text.Length, 0);
@@ -1493,10 +1493,7 @@ public sealed partial class MainPage : Page
             if (_mirrorFullscreen && Microsoft.UI.Xaml.Application.Current is App { MainWindow: { } main })
                 ApplyFullscreenMaterial(main);
             else
-            {
-                MirrorViewerHeader.Background = sheet;
                 MirrorViewerToolbar.Background = sheet;
-            }
         }
         else
         {
@@ -1513,7 +1510,6 @@ public sealed partial class MainPage : Page
             GlassThemeOption.ClearValue(RadioButton.BackgroundProperty);
             WarmThemeOption.ClearValue(RadioButton.BackgroundProperty);
             DarkThemeOption.ClearValue(RadioButton.BackgroundProperty);
-            MirrorViewerHeader.ClearValue(Grid.BackgroundProperty);
             MirrorViewerToolbar.ClearValue(Grid.BackgroundProperty);
         }
     }
@@ -1525,7 +1521,8 @@ public sealed partial class MainPage : Page
     {
         var ctrlDown = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (_mirrorFullscreen && e.Key == VirtualKey.Escape && CommandPaletteOverlay.Visibility != Visibility.Visible)
+        if (_mirrorFullscreen && e.Key == VirtualKey.Escape && !e.Handled && !e.KeyStatus.WasKeyDown
+            && CommandPaletteOverlay.Visibility != Visibility.Visible)
         {
             SetMirrorFullscreen(false);
             e.Handled = true;

@@ -72,4 +72,4 @@ public sealed record DevicePerformanceCounters(
     bool CpuAvailable = true,
     bool GpuAccessRestricted = false);
 
-public sealed record InstalledApp(string PackageName, bool IsSystemApp = false);
+public sealed record InstalledApp(string PackageName, bool IsSystemApp = false, string? Label = null);

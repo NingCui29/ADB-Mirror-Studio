@@ -228,11 +228,20 @@
             <Setter Target="GpuMetricCard.Margin" Value="0,0,0,24" />
             <Setter Target="MemoryMetricCard.Margin" Value="0,0,0,24" />
             <Setter Target="DdrMetricCard.Margin" Value="0" />
-            <Setter Target="MirrorViewerToolRow.Height" Value="Auto" />
-            <Setter Target="EmbeddedMirrorTools.(Grid.Row)" Value="1" />
-            <Setter Target="EmbeddedMirrorTools.(Grid.Column)" Value="0" />
-            <Setter Target="EmbeddedMirrorTools.(Grid.ColumnSpan)" Value="3" />
-            <Setter Target="EmbeddedMirrorTools.HorizontalAlignment" Value="Right" />
+          </VisualState.Setters>
+        </VisualState>
+      </VisualStateGroup>
+      <VisualStateGroup>
+        <VisualState x:Name="WideMirrorToolbar">
+          <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="1030" /></VisualState.StateTriggers>
+        </VisualState>
+        <VisualState x:Name="NarrowMirrorToolbar">
+          <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+          <VisualState.Setters>
+            <Setter Target="MirrorSessionTools.(Grid.Row)" Value="1" />
+            <Setter Target="MirrorSessionTools.(Grid.Column)" Value="0" />
+            <Setter Target="MirrorSessionTools.(Grid.ColumnSpan)" Value="3" />
+            <Setter Target="MirrorSessionTools.HorizontalAlignment" Value="Right" />
           </VisualState.Setters>
         </VisualState>
       </VisualStateGroup>
@@ -583,7 +592,7 @@
                             Style="{StaticResource MaterialFilledButtonStyle}" IsEnabled="{Binding CanUseSelectedDevice}" />
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                    <TextBox x:Name="AppSearchBox" Header="搜索应用" PlaceholderText="输入包名或关键词" TextChanged="AppSearch_Changed" />
+                    <TextBox x:Name="AppSearchBox" Header="搜索应用" PlaceholderText="输入应用名称或包名" TextChanged="AppSearch_Changed" />
                     <CheckBox x:Name="IncludeSystemApps" Grid.Column="1" Content="包含系统应用" VerticalAlignment="Bottom"
                               IsEnabled="{Binding CanUseSelectedDevice}" Click="RefreshApps_Click" />
                     <Button Grid.Column="2" Click="RefreshApps_Click" VerticalAlignment="Bottom" AutomationProperties.Name="刷新应用" ToolTipService.ToolTip="刷新应用"
@@ -595,8 +604,20 @@
                       <DataTemplate>
                         <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" Padding="0,9">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock Text="{Binding PackageName}" FontFamily="Consolas" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding PackageName}" />
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                              <Grid ColumnDefinitions="Auto,*">
+                                <Border Style="{StaticResource StudioStatusBadgeStyle}" Margin="0,0,8,0"
+                                        Visibility="{Binding IsSystemApp, Converter={StaticResource BooleanVisibility}}">
+                                  <TextBlock Text="系统" Style="{StaticResource StudioBadgeTextStyle}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DisplayName}" />
+                              </Grid>
+                              <TextBlock Text="{Binding PackageName}" FontFamily="Consolas" FontSize="12"
+                                         Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" TextTrimming="CharacterEllipsis"
+                                         Visibility="{Binding HasDisplayName, Converter={StaticResource BooleanVisibility}}"
+                                         ToolTipService.ToolTip="{Binding PackageName}" />
+                            </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                               <Button Content="启动" Tag="launch" Click="AppAction_Click" Style="{StaticResource MaterialTextButtonStyle}" />
                               <Button Content="卸载" Foreground="{ThemeResource SkyErrorBrush}" Tag="uninstall" Click="AppAction_Click" Style="{StaticResource MaterialTextButtonStyle}" />
@@ -635,31 +656,58 @@
                     <Button Content="清空输出" Click="ClearShellOutput_Click" Style="{StaticResource MaterialTextButtonStyle}" />
                   </StackPanel>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Button Content="Android 版本" Tag="getprop ro.build.version.release" Click="ShellTemplate_Click" Style="{StaticResource MaterialTextButtonStyle}" />
-                  <Button Content="存储空间" Tag="df -h /data" Click="ShellTemplate_Click" Style="{StaticResource MaterialTextButtonStyle}" />
-                  <Button Content="前台应用" Tag="dumpsys activity top" Click="ShellTemplate_Click" Style="{StaticResource MaterialTextButtonStyle}" />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                  <ComboBox x:Name="ShellPresetSelector" Header="常用命令" AutomationProperties.Name="常用命令"
+                            PlaceholderText="选择命令" HorizontalAlignment="Stretch" SelectionChangedTrigger="Committed"
+                            SelectionChanged="ShellCommandOption_SelectionChanged">
+                    <ComboBoxItem Tag="getprop ro.build.version.release" AutomationProperties.Name="Android 版本"
+                                  AutomationProperties.HelpText="查看设备当前的 Android 版本号。">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="Android 版本" FontWeight="SemiBold" />
+                        <TextBlock Text="查看设备当前的 Android 版本号。" Style="{StaticResource MaterialCaptionStyle}" />
+                      </StackPanel>
+                    </ComboBoxItem>
+                    <ComboBoxItem Tag="df -h /data" AutomationProperties.Name="存储空间"
+                                  AutomationProperties.HelpText="查看数据分区的总容量、已用和剩余空间。">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="存储空间" FontWeight="SemiBold" />
+                        <TextBlock Text="查看数据分区的总容量、已用和剩余空间。" Style="{StaticResource MaterialCaptionStyle}" />
+                      </StackPanel>
+                    </ComboBoxItem>
+                    <ComboBoxItem Tag="dumpsys activity top" AutomationProperties.Name="前台应用"
+                                  AutomationProperties.HelpText="查看前台任务的 Activity 与运行信息。">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="前台应用" FontWeight="SemiBold" />
+                        <TextBlock Text="查看前台任务的 Activity 与运行信息。" Style="{StaticResource MaterialCaptionStyle}" />
+                      </StackPanel>
+                    </ComboBoxItem>
+                  </ComboBox>
+                  <ComboBox x:Name="ShellHistorySelector" Grid.Column="1" Header="命令历史" AutomationProperties.Name="命令历史"
+                            PlaceholderText="选择记录" MinWidth="160" MaxWidth="320" Margin="8,0,0,0" SelectionChangedTrigger="Committed"
+                            ItemsSource="{Binding ShellCommandHistory}" SelectionChanged="ShellCommandOption_SelectionChanged"
+                            Visibility="{Binding HasShellCommandHistory, Converter={StaticResource BooleanVisibility}}"
+                            ToolTipService.ToolTip="在命令输入框按 ↑ 或 ↓ 浏览历史">
+                    <ComboBox.ContextFlyout>
+                      <MenuFlyout Opening="StudioFlyout_Opening"><MenuFlyoutItem Text="清除命令历史" Click="ClearShellHistory_Click" /></MenuFlyout>
+                    </ComboBox.ContextFlyout>
+                  </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                  <TextBlock Grid.ColumnSpan="2" Text="设备命令" />
+                  <TextBox x:Name="ShellCommandBox" Grid.Row="1" AutomationProperties.Name="设备命令"
+                           Text="{Binding ShellCommand, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           PlaceholderText="getprop ro.build.version.release" MaxLength="1024" PreviewKeyDown="ShellCommandBox_PreviewKeyDown" />
+                  <Button Grid.Row="1" Grid.Column="1" Content="运行" Click="RunShellCommand_Click"
+                          MinWidth="64" CornerRadius="10" VerticalAlignment="Stretch"
+                          Visibility="{Binding IsShellCommandRunning, Converter={StaticResource BooleanVisibility}, ConverterParameter=Invert}"
+                          IsEnabled="{Binding CanRunShellCommand}" Style="{StaticResource MaterialFilledButtonStyle}" />
+                  <Button Grid.Row="1" Grid.Column="1" Content="取消" Click="CancelShellCommand_Click"
+                          MinWidth="64" CornerRadius="10" VerticalAlignment="Stretch"
+                          Visibility="{Binding IsShellCommandRunning, Converter={StaticResource BooleanVisibility}}" Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                </Grid>
                 <TextBox Text="{Binding ShellOutput}" AutomationProperties.Name="命令输出" FontSize="12" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas"
                          MinHeight="140" MaxHeight="270" TextWrapping="Wrap" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" Background="{ThemeResource SkySurfaceContainerLowBrush}" Padding="10" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBox x:Name="ShellCommandBox" Header="设备命令" Text="{Binding ShellCommand, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                           PlaceholderText="getprop ro.build.version.release" MaxLength="1024" PreviewKeyDown="ShellCommandBox_PreviewKeyDown" />
-                  <Button Grid.Column="1" Content="运行" Click="RunShellCommand_Click" VerticalAlignment="Bottom"
-                          Visibility="{Binding IsShellCommandRunning, Converter={StaticResource BooleanVisibility}, ConverterParameter=Invert}"
-                          IsEnabled="{Binding CanRunShellCommand}" Style="{StaticResource MaterialFilledButtonStyle}" />
-                  <Button Grid.Column="1" Content="取消" Click="CancelShellCommand_Click" VerticalAlignment="Bottom"
-                          Visibility="{Binding IsShellCommandRunning, Converter={StaticResource BooleanVisibility}}" Style="{StaticResource MaterialOutlinedButtonStyle}" />
-                </Grid>
-                <ComboBox Header="命令历史" PlaceholderText="选择命令" HorizontalAlignment="Stretch"
-                          ItemsSource="{Binding ShellCommandHistory}" SelectionChanged="ShellHistory_SelectionChanged"
-                          Visibility="{Binding HasShellCommandHistory, Converter={StaticResource BooleanVisibility}}"
-                          ToolTipService.ToolTip="在命令输入框按 ↑ 或 ↓ 浏览历史">
-                  <ComboBox.ContextFlyout>
-                    <MenuFlyout Opening="StudioFlyout_Opening"><MenuFlyoutItem Text="清除命令历史" Click="ClearShellHistory_Click" /></MenuFlyout>
-                  </ComboBox.ContextFlyout>
-                </ComboBox>
               </StackPanel>
             </Border>
           </ScrollViewer>
@@ -720,24 +768,10 @@
                     BorderThickness="1" CornerRadius="12" AllowDrop="True" DragOver="ScreenDrop_DragOver" Drop="ScreenDrop_Drop">
               <Grid>
                 <Grid.RowDefinitions>
-                  <RowDefinition Height="48" />
                   <RowDefinition Height="*" />
                   <RowDefinition x:Name="MirrorViewerToolRow" Height="Auto" />
                 </Grid.RowDefinitions>
-                <Grid x:Name="MirrorViewerHeader" Padding="14,0" ColumnDefinitions="*,Auto" Style="{StaticResource ViewerBandStyle}" CornerRadius="11,11,0,0">
-                  <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border x:Name="MirrorStatusBadge" Style="{StaticResource StudioStatusBadgeStyle}">
-                      <TextBlock Style="{StaticResource StudioBadgeTextStyle}" x:Name="MirrorStatus" AutomationProperties.LiveSetting="Polite" />
-                    </Border>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding SelectedDeviceShortLabel}" MaxWidth="120" TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" Style="{StaticResource MaterialCaptionStyle}" />
-                    <Button x:Name="StopEmbeddedMirror" Content="停止镜像" Click="EmbeddedMirrorStop_Click"
-                            Visibility="Collapsed" Style="{StaticResource MaterialOutlinedButtonStyle}" />
-                  </StackPanel>
-                </Grid>
-                <Grid Grid.Row="1" x:Name="MirrorScreen" Background="#161719">
+                <Grid x:Name="MirrorScreen" Background="#161719">
                   <Grid IsHitTestVisible="False" SizeChanged="MirrorPattern_SizeChanged">
                     <Grid.Background>
                       <RadialGradientBrush RadiusX=".51" RadiusY=".51">
@@ -767,8 +801,8 @@
                             HorizontalAlignment="Center" Style="{StaticResource MaterialFilledButtonStyle}" IsEnabled="False" />
                   </StackPanel>
                 </Grid>
-                <Grid Grid.Row="2" x:Name="MirrorViewerToolbar" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" Padding="10,0" ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto"
-                      ColumnSpacing="6" Style="{StaticResource ViewerBandStyle}" CornerRadius="0,0,11,11" MinHeight="44" Visibility="Collapsed">
+                <Grid Grid.Row="1" x:Name="MirrorViewerToolbar" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" Padding="10,4" ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto"
+                      ColumnSpacing="6" Style="{StaticResource ViewerBandStyle}" CornerRadius="0,0,11,11" MinHeight="44">
                   <StackPanel x:Name="AndroidMirrorTools" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" Visibility="Collapsed">
                     <Button Click="MirrorBack_Click" AutomationProperties.Name="返回" ToolTipService.ToolTip="返回" Style="{StaticResource MaterialIconButtonStyle}"><FontIcon Glyph="&#xE72B;" FontSize="13" /></Button>
                     <Button Click="MirrorHome_Click" AutomationProperties.Name="主页" ToolTipService.ToolTip="主页" Style="{StaticResource MaterialIconButtonStyle}"><FontIcon Glyph="&#xE80F;" FontSize="13" /></Button>
@@ -777,27 +811,44 @@
                     <Button Click="MirrorVolumeUp_Click" AutomationProperties.Name="增大音量" ToolTipService.ToolTip="增大音量" Style="{StaticResource MaterialIconButtonStyle}"><FontIcon Glyph="&#xE710;" FontSize="12" /></Button>
                     <Button Click="MirrorPower_Click" AutomationProperties.Name="电源" ToolTipService.ToolTip="电源" Style="{StaticResource MaterialIconButtonStyle}"><FontIcon Glyph="&#xE7E8;" FontSize="13" /></Button>
                   </StackPanel>
-                  <TextBlock x:Name="MirrorFrameInfo" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                             Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" FontSize="12" AutomationProperties.LiveSetting="Polite" />
-                  <StackPanel x:Name="EmbeddedMirrorTools" Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Visibility="Collapsed">
-                    <Button x:Name="MirrorRecordButton" Click="EmbeddedMirrorRecord_Click" Style="{StaticResource MaterialOutlinedButtonStyle}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon x:Name="MirrorRecordIcon" Glyph="&#xE7C8;" FontSize="13" VerticalAlignment="Center" />
-                        <TextBlock x:Name="MirrorRecordLabel" Text="开始录屏" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                    <Button Click="SaveScreenshot_Click" AutomationProperties.Name="截图" Style="{StaticResource MaterialOutlinedButtonStyle}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE722;" FontSize="13" VerticalAlignment="Center" />
-                        <TextBlock Text="截图" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="MirrorFullscreenButton" AutomationProperties.Name="全屏" Click="MirrorFullscreen_Click" Style="{StaticResource MaterialOutlinedButtonStyle}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon x:Name="MirrorFullscreenIcon" Glyph="&#xE740;" FontSize="13" VerticalAlignment="Center" />
-                        <TextBlock x:Name="MirrorFullscreenLabel" Text="全屏" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
+                  <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" MinWidth="60" VerticalAlignment="Center">
+                    <Border x:Name="MirrorStatusBadge" Style="{StaticResource StudioStatusBadgeStyle}">
+                      <TextBlock Style="{StaticResource StudioBadgeTextStyle}" x:Name="MirrorStatus" AutomationProperties.LiveSetting="Polite" />
+                    </Border>
+                    <TextBlock x:Name="MirrorFrameInfo" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               ToolTipService.ToolTip="{Binding Text, ElementName=MirrorFrameInfo}"
+                               Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+                    <ComboBox x:Name="MirrorControlSelector" Grid.Column="2" MinWidth="112" MinHeight="34" Padding="8,4"
+                              AutomationProperties.Name="镜像控制模式" ToolTipService.ToolTip="切换当前设备的镜像控制模式"
+                              SelectionChangedTrigger="Committed" SelectionChanged="MirrorControlSelector_SelectionChanged"
+                              VerticalAlignment="Center" Visibility="Collapsed">
+                      <ComboBoxItem Content="触控模式" />
+                      <ComboBoxItem Content="UHID 键鼠" />
+                    </ComboBox>
+                  </Grid>
+                  <StackPanel x:Name="MirrorSessionTools" Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Visibility="Collapsed">
+                    <StackPanel x:Name="EmbeddedMirrorTools" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Visibility="Collapsed">
+                      <Button x:Name="MirrorRecordButton" Click="EmbeddedMirrorRecord_Click" Style="{StaticResource MaterialOutlinedButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <FontIcon x:Name="MirrorRecordIcon" Glyph="&#xE7C8;" FontSize="13" VerticalAlignment="Center" />
+                          <TextBlock x:Name="MirrorRecordLabel" Text="开始录屏" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Click="SaveScreenshot_Click" AutomationProperties.Name="截图" Style="{StaticResource MaterialOutlinedButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <FontIcon Glyph="&#xE722;" FontSize="13" VerticalAlignment="Center" />
+                          <TextBlock Text="截图" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button x:Name="MirrorFullscreenButton" AutomationProperties.Name="全屏" Click="MirrorFullscreen_Click" Style="{StaticResource MaterialOutlinedButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <FontIcon x:Name="MirrorFullscreenIcon" Glyph="&#xE740;" FontSize="13" VerticalAlignment="Center" />
+                          <TextBlock x:Name="MirrorFullscreenLabel" Text="全屏" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+                    <Button x:Name="StopEmbeddedMirror" Content="停止镜像" Click="EmbeddedMirrorStop_Click"
+                            AutomationProperties.Name="停止镜像" Style="{StaticResource MaterialOutlinedButtonStyle}" />
                   </StackPanel>
                 </Grid>
               </Grid>

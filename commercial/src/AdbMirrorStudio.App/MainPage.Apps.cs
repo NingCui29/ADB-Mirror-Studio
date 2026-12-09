@@ -53,7 +53,10 @@ public sealed partial class MainPage
         if (_shutdown || _selectedSection != "apps" || _showingAppQa
             || AppSearchResults is null || ViewModel is not { } model) return;
         string query = AppSearchBox.Text.Trim();
-        var matches = model.InstalledApps.Where(app => model.IsSelectedDeviceOnline && (IncludeSystemApps.IsChecked == true || !app.App.IsSystemApp) && app.PackageName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var matches = model.InstalledApps.Where(app => model.IsSelectedDeviceOnline
+            && (IncludeSystemApps.IsChecked == true || !app.IsSystemApp)
+            && (app.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || app.PackageName.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
         AppSearchResults.ItemsSource = matches;
         AppSearchEmpty.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         AppSearchEmpty.Text = !model.IsSelectedDeviceOnline ? "请连接在线设备以查看应用" : query.Length == 0 ? "暂无应用" : "没有匹配的应用";

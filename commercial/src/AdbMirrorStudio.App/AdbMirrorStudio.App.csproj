@@ -77,6 +77,8 @@
     <Content Include="..\..\..\AdbWinUsbApi.dll" Link="Tools\AdbWinUsbApi.dll" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\scrcpy.exe" Link="Tools\scrcpy.exe" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\scrcpy-server" Link="Tools\scrcpy-server" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\AdbMirrorStudio.Infrastructure\Adb\Android\app-labels.jar" Link="Tools\app-labels.jar"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\..\avcodec-62.dll" Link="Tools\avcodec-62.dll" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\avformat-62.dll" Link="Tools\avformat-62.dll" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\avutil-60.dll" Link="Tools\avutil-60.dll" CopyToOutputDirectory="PreserveNewest" />

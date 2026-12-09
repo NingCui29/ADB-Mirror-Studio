@@ -868,6 +868,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     internal string SavedMirrorProfileId => _settings.MirrorProfileId;
     public bool MirrorAudioEnabled => _settings.MirrorAudioEnabled;
+    public bool UsesUhidForMirror(string serial) =>
+        (_settings.MirrorUhidDeviceSerials ?? []).Contains(serial, StringComparer.Ordinal);
+
+    public async Task SetMirrorUhidAsync(string serial, bool enabled)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(serial) || UsesUhidForMirror(serial) == enabled) return;
+
+        AppSettings Update(AppSettings settings)
+        {
+            var devices = (settings.MirrorUhidDeviceSerials ?? [])
+                .Where(device => !string.Equals(device, serial, StringComparison.Ordinal));
+            if (enabled) devices = devices.Append(serial);
+            return settings with { MirrorUhidDeviceSerials = devices.ToArray() };
+        }
+
+        _settings = Update(_settings);
+        await UpdateSettingsSafelyAsync(Update);
+    }
 
     public async Task SetMirrorAudioEnabledAsync(bool enabled)
     {
@@ -2502,6 +2520,9 @@ public sealed record DiagnosticItemViewModel(DiagnosticItem Item)
 public sealed record InstalledAppViewModel(InstalledApp App)
 {
     public string PackageName => App.PackageName;
+    public string DisplayName => App.Label ?? App.PackageName;
+    public bool HasDisplayName => !string.Equals(DisplayName, PackageName, StringComparison.Ordinal);
+    public bool IsSystemApp => App.IsSystemApp;
 }
 
 public sealed class RecordingItemViewModel : INotifyPropertyChanged

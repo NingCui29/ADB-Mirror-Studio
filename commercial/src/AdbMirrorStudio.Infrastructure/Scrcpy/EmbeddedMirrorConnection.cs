@@ -31,6 +31,10 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
     private Task? _controlDrain;
     private int _port;
     private bool _pushed;
+    private volatile bool _uhidControlFailed;
+
+    public bool UhidControlFailed => _uhidControlFailed;
+    public bool UsesUhid { get; private set; }
 
     private EmbeddedMirrorConnection(string toolsDirectory, string serial, string id)
     {
@@ -40,7 +44,7 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
     }
 
     public static async Task<EmbeddedMirrorConnection> ConnectAsync(
-        string toolsDirectory, string serial, MirrorProfile profile, CancellationToken cancellationToken)
+        string toolsDirectory, string serial, MirrorProfile profile, bool useUhid, CancellationToken cancellationToken)
     {
         string id = RandomNumberGenerator.GetInt32(int.MaxValue).ToString("x8", CultureInfo.InvariantCulture);
         var connection = new EmbeddedMirrorConnection(toolsDirectory, serial, id);
@@ -48,19 +52,21 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
-            await connection.ConnectCoreAsync(toolsDirectory, id, profile, timeout.Token).ConfigureAwait(false);
+            await connection.ConnectCoreAsync(toolsDirectory, id, profile, useUhid, timeout.Token).ConfigureAwait(false);
             return connection;
         }
         catch (Exception exception)
         {
             await connection.DisposeAsync().ConfigureAwait(false);
+            if (connection.UhidControlFailed)
+                throw new IOException("设备无法启用 UHID 键鼠。请在镜像工具栏切回触控模式后重试。", exception);
             if (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
                 throw new TimeoutException("等待设备的 scrcpy 视频连接超时。", exception);
             throw;
         }
     }
 
-    private async Task ConnectCoreAsync(string toolsDirectory, string id, MirrorProfile profile, CancellationToken token)
+    private async Task ConnectCoreAsync(string toolsDirectory, string id, MirrorProfile profile, bool useUhid, CancellationToken token)
     {
         var localServer = Path.Combine(toolsDirectory, "scrcpy-server");
         if (!File.Exists(localServer)) throw new FileNotFoundException("未找到内嵌镜像的 scrcpy-server。", localServer);
@@ -93,6 +99,9 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
         _server.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
+            if (e.Data.Contains(".UhidManager.open(", StringComparison.Ordinal)
+                || e.Data.Contains(".UhidManager.writeInput(", StringComparison.Ordinal))
+                _uhidControlFailed = true;
             lock (serverError)
             {
                 if (serverError.Length < 2000) serverError.AppendLine(e.Data);
@@ -141,6 +150,8 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
         await _video.GetStream().ReadExactlyAsync(handshake, token).ConfigureAwait(false);
         if (!handshake.AsSpan().SequenceEqual("h264"u8))
             throw new InvalidDataException("设备未返回 H.264 视频流。");
+        if (useUhid && !profile.ReadOnly)
+            await SetUhidModeAsync(true, token).ConfigureAwait(false);
     }
 
     public async Task<Stream?> OpenPcmStreamAsync(CancellationToken token)
@@ -226,6 +237,30 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
 
     public Task ResetVideoAsync(CancellationToken token) => SendAsync([17], token);
 
+    public async Task<bool> SetUhidModeAsync(bool enabled, CancellationToken token)
+    {
+        if (_control is null) return false;
+        if (UsesUhid == enabled) return true;
+        if (enabled)
+        {
+            // Avoid closing scrcpy's control stream when the device has no writable UHID endpoint.
+            var probe = await ExecuteAdbAsync(token, "shell", "test", "-w", "/dev/uhid").ConfigureAwait(false);
+            if (probe.ExitCode != 0 || probe.TimedOut) return false;
+        }
+        await SendAsync(enabled ? UhidControl.CreateDevices() : UhidControl.DestroyDevices(), token).ConfigureAwait(false);
+        UsesUhid = enabled;
+        return true;
+    }
+
+    public Task UhidKeyboardAsync(byte modifiers, byte[] keys, CancellationToken token) =>
+        SendAsync(UhidControl.Keyboard(modifiers, keys), token);
+
+    public Task UhidConsumerKeyAsync(ushort usage, CancellationToken token) =>
+        SendAsync(UhidControl.ConsumerKey(usage), token);
+
+    public Task UhidMouseAsync(byte buttons, int x, int y, int wheel, int pan, CancellationToken token) =>
+        SendAsync(UhidControl.Mouse(buttons, x, y, wheel, pan), token);
+
     private async Task SendAsync(byte[] message, CancellationToken token)
     {
         if (_control is not { } control) return;
@@ -242,12 +277,14 @@ public sealed class EmbeddedMirrorConnection : IAsyncDisposable
 
     private async Task<string> RunAdbAsync(CancellationToken token, params string[] args)
     {
-        var result = await _runner.RunAsync(new CommandRequest(_adbPath, ["-s", _serial, ..args],
-            Timeout: TimeSpan.FromSeconds(4)), token).ConfigureAwait(false);
+        var result = await ExecuteAdbAsync(token, args).ConfigureAwait(false);
         if (result.ExitCode != 0 || result.TimedOut)
             throw new IOException($"ADB 镜像操作失败。{result.StandardError.Trim()}");
         return result.StandardOutput;
     }
+
+    private Task<CommandResult> ExecuteAdbAsync(CancellationToken token, params string[] args) =>
+        _runner.RunAsync(new CommandRequest(_adbPath, ["-s", _serial, ..args], Timeout: TimeSpan.FromSeconds(4)), token);
 
     public async ValueTask DisposeAsync()
     {
