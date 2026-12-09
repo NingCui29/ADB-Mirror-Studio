@@ -8,22 +8,22 @@
 
 ## 下载
 
-当前发行版 **Mirror Studio 3.0.3**（`V3.0.3-2026.12.08`），适用于 Windows x64。
+当前发行版 **Mirror Studio 3.1.0**（`V3.1.0-2026.12.09`），适用于 Windows x64。
 
 - [安装版（推荐）][完整安装包]
-- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.3-2026.12.08/Mirror-Studio-V3.0.3-2026.12.08-win-x64.zip)
-- [3.0.2 → 3.0.3 增量安装包][增量安装包]
-- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.3-2026.12.08/ADB-Mirror-Studio-Setup-V3.0.3-2026.12.08-win-x64.exe)
-- [SHA-256 校验清单][校验清单] · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.3-2026.12.08/Mirror-Studio-V3.0.3-third-party-sources.zip)
-- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.3-2026.12.08)
+- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.1.0-2026.12.09/Mirror-Studio-V3.1.0-2026.12.09-win-x64.zip)
+- [3.0.3 → 3.1.0 增量安装包][增量安装包]
+- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.1.0-2026.12.09/ADB-Mirror-Studio-Setup-V3.1.0-2026.12.09-win-x64.exe)
+- [SHA-256 校验清单][校验清单] · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.1.0-2026.12.09/Mirror-Studio-V3.1.0-third-party-sources.zip)
+- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.1.0-2026.12.09)
 
-已安装 `V3.0.2-2026.12.08` 的用户可按[增量升级步骤](#增量升级步骤)手动升级。两个完整安装包内容相同，带 ADB 前缀的文件供旧版应用内更新使用。
+已安装 `V3.0.3-2026.12.08` 的用户可在应用内升级，也可按[增量升级步骤](#增量升级步骤)手动升级。两个完整安装包内容相同，带 ADB 前缀的文件供旧版应用内更新使用。
 
-## 3.0.3 更新
+## 3.1.0 更新
 
-- 安装版支持按来源版本选择匹配的增量包，也可在「设置 → 更新」中选择完整安装包。
-- 安装包下载中断后可续传。下载完成后校验文件大小、SHA-256 和版本。
-- 增量安装校验原有发行文件，只替换发生变化的文件，并保留用户另放在安装目录的文件。
+- **镜像控制**　底部工具栏集中显示会话状态、控制模式和常用操作。支持 UHID 的设备可选「UHID 键鼠」，点击画面捕获鼠标，按 Esc 释放。控制模式按设备保存。
+- **应用管理**　显示设备返回的应用名称，支持按名称或包名搜索。
+- **终端**　用下拉选单查看常用命令和命令历史，选择后自动填入命令框。
 
 <details>
 <summary>展开完整功能列表</summary>
@@ -74,7 +74,7 @@
 
 ### 安装版
 
-1. 下载 `Mirror-Studio-Setup-V3.0.3-2026.12.08-win-x64.exe`。
+1. 下载 `Mirror-Studio-Setup-V3.1.0-2026.12.09-win-x64.exe`。
 2. 核对上方 SHA256 后运行安装程序。
 3. 从开始菜单打开 Mirror Studio。
 
@@ -82,22 +82,24 @@
 
 ### 增量升级步骤
 
-1. **确认来源版本。** 在 Mirror Studio 的「设置 → 系统维护」查看「正式发行版」。增量包适用于通过安装包安装的 `V3.0.2-2026.12.08`，版本号需要包含相同的打包日期。
-2. **手动下载。** 在 [3.0.3 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.0.3-2026.12.08)的附件中选择 [3.0.2 → 3.0.3 增量安装包][增量安装包]。3.0.2 中的「下载更新」会下载完整安装包。
+3.0.3 安装版可在「设置 → 系统维护」点击「检查更新」。出现增量包提示时，选择「下载更新」即可，也可以选择「下载完整包」。手动升级按以下步骤操作。
+
+1. **确认来源版本。** 在 Mirror Studio 的「设置 → 系统维护」查看「正式发行版」。增量包适用于通过安装包安装的 `V3.0.3-2026.12.08`，版本号需要包含相同的打包日期。
+2. **手动下载。** 在 [3.1.0 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.1.0-2026.12.09)的附件中选择 [3.0.3 → 3.1.0 增量安装包][增量安装包]。
 3. **核对 SHA-256。** 在下载目录打开 PowerShell，运行下方命令，把输出的 `Hash` 与 [SHA-256 校验清单][校验清单]中同名文件的哈希比较。两者一致后再运行安装器。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\ADB-Mirror-Studio-Update-V3.0.2-2026.12.08-to-V3.0.3-2026.12.08-win-x64.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\ADB-Mirror-Studio-Update-V3.0.3-2026.12.08-to-V3.1.0-2026.12.09-win-x64.exe'
    ```
 
 4. **运行增量包。** 停止正在进行的录屏并退出 Mirror Studio，双击下载的 EXE，按提示完成安装。增量包会自动使用原安装目录并保留应用设置。
-5. **确认升级。** 从开始菜单重新打开 Mirror Studio，在「正式发行版」一栏确认显示 `V3.0.3-2026.12.08`。
+5. **确认升级。** 从开始菜单重新打开 Mirror Studio，在「正式发行版」一栏确认显示 `V3.1.0-2026.12.09`。
 
 ### 何时使用完整安装包
 
-遇到以下情况，请使用 [3.0.3 完整安装包][完整安装包]。
+遇到以下情况，请使用 [3.1.0 完整安装包][完整安装包]。
 
-- 首次安装，或从其他完整版本号升级到 3.0.3。
+- 首次安装，或从其他完整版本号升级到 3.1.0。
 - 原安装目录被手动移动，或安装文件有缺失、被修改。
 - 增量安装器提示「无法应用增量更新」。运行完整安装包并覆盖原安装目录，可保留已有设置。
 
@@ -105,7 +107,7 @@
 
 ### 便携版
 
-1. 下载 `Mirror-Studio-V3.0.3-2026.12.08-win-x64.zip`。
+1. 下载 `Mirror-Studio-V3.1.0-2026.12.09-win-x64.zip`。
 2. 完整解压 ZIP，不要直接在压缩包中运行。
 3. 双击 `AdbMirrorStudio.App.exe`。
 
@@ -194,6 +196,7 @@
 
 ## 文档
 
+- [V3.1.0-2026.12.09 发行说明](commercial/RELEASE-NOTES-V3.1.0-2026.12.09.md)
 - [V3.0.3-2026.12.08 发行说明](commercial/RELEASE-NOTES-V3.0.3-2026.12.08.md)
 - [V3.0.2-2026.12.08 发行说明](commercial/RELEASE-NOTES-V3.0.2-2026.12.08.md)
 - [V3.0.1-2026.12.08 发行说明](commercial/RELEASE-NOTES-V3.0.1-2026.12.08.md)
@@ -231,6 +234,6 @@
 
 本项目仅应用于用户拥有或已获明确授权的 Android 设备。不得用于未经授权的访问、监控或数据复制。
 
-[完整安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.3-2026.12.08/Mirror-Studio-Setup-V3.0.3-2026.12.08-win-x64.exe
-[增量安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.3-2026.12.08/ADB-Mirror-Studio-Update-V3.0.2-2026.12.08-to-V3.0.3-2026.12.08-win-x64.exe
-[校验清单]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.0.3-2026.12.08/SHA256SUMS.txt
+[完整安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.1.0-2026.12.09/Mirror-Studio-Setup-V3.1.0-2026.12.09-win-x64.exe
+[增量安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.1.0-2026.12.09/ADB-Mirror-Studio-Update-V3.0.3-2026.12.08-to-V3.1.0-2026.12.09-win-x64.exe
+[校验清单]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.1.0-2026.12.09/SHA256SUMS.txt
