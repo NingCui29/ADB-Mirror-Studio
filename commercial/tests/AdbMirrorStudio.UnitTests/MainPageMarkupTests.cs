@@ -158,8 +158,18 @@ public sealed class MainPageMarkupTests
         Assert.Contains("_synchronizingNavigation = false;", selection, StringComparison.Ordinal);
         Assert.DoesNotContain("SelectedDeviceSerial", selection, StringComparison.Ordinal);
         Assert.DoesNotContain("DeviceList.Selected", selection, StringComparison.Ordinal);
-        foreach (var panel in new[] { "ScreenScrollViewer", "FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer", "TasksView", "SettingsView" })
+        foreach (var panel in new[] { "FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer", "TasksView", "SettingsView" })
             Assert.Contains($"{panel}.Visibility =", selection, StringComparison.Ordinal);
+
+        Assert.Contains("UpdateWorkspaceContent();", selection, StringComparison.Ordinal);
+        var workspace = MethodCode("UpdateWorkspaceContent");
+        Assert.Contains("_selectedSection == \"screen\" && hasDevices", workspace, StringComparison.Ordinal);
+        Assert.Contains("_selectedSection == \"performance\" && (hasDevices || PerformanceWorkspace.IsShowingReport)", workspace, StringComparison.Ordinal);
+        Assert.Contains("ScreenScrollViewer.Visibility = showMirror", workspace, StringComparison.Ordinal);
+        Assert.Contains("PerformanceArea.Visibility = showPerformance", workspace, StringComparison.Ordinal);
+        Assert.Contains("StandardWorkspaceContent.Visibility = showMirror || showPerformance ? Visibility.Collapsed", workspace, StringComparison.Ordinal);
+        Assert.DoesNotContain("SelectedDeviceSerial", workspace, StringComparison.Ordinal);
+        Assert.DoesNotContain("DeviceList.Selected", workspace, StringComparison.Ordinal);
 
         var handler = MethodCode("Navigation_SelectionChanged");
         Assert.Contains("_synchronizingNavigation", handler, StringComparison.Ordinal);
