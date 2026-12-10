@@ -60,6 +60,17 @@ public sealed class JsonPerformanceReportStore(string directory) : IPerformanceR
         return true;
     }
 
+    public Task ClearAsync(CancellationToken cancellationToken) => Task.Run(() =>
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var file in Directory.GetFiles(directory, "performance-*.json"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Delete(file);
+        }
+        SkippedReportCount = 0;
+    }, cancellationToken);
+
     public async Task SaveAsync(DevicePerformanceReport report, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(directory);

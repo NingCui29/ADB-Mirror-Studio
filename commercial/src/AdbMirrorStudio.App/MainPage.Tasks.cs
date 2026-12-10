@@ -98,7 +98,7 @@ public sealed partial class MainPage
             rows.Add(new StudioTaskRow("从设备获取", download.RemotePath, model.GetDeviceLabel(download.Serial),
                 download.Status, download.Active, download, download.EndedAt));
         if (model.IsPerformanceTestRunning && model.PerformanceTestDeviceSerial is { } testSerial)
-            rows.Add(new StudioTaskRow("性能检测", $"检测时长 {PerformanceMetrics.TimeLabel(model.PerformanceTestDuration)}",
+            rows.Add(new StudioTaskRow("性能检测", $"检测时长 {PerformanceMetrics.DurationLabel(model.PerformanceTestDuration)}",
                 model.GetDeviceLabel(testSerial), model.PerformanceTestStatus, true, model));
         if (model.IsUpdateDownloading)
             rows.Add(new StudioTaskRow("下载更新", model.UpdateStatusText, "Mirror Studio", "下载中", true, TaskDestination.Update));

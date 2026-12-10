@@ -11,6 +11,8 @@ public sealed partial class MainViewModel
     private CancellationTokenSource? _performanceTestCancellation;
     private Task? _performanceTestTask;
     private string? _performanceStopReason;
+    private readonly SemaphoreSlim _reportMutation = new(1, 1);
+    private bool _clearingReports;
     private Task? _performanceHistoryLoad;
     private bool _performanceHistoryLoaded;
     private string? _performanceHistoryWarning;
@@ -24,10 +26,21 @@ public sealed partial class MainViewModel
     public TimeSpan PerformanceTestDuration { get; private set; }
     public string PerformanceTestStatus { get; private set; } = "待开始";
     public string? PerformanceTestDeviceSerial { get; private set; }
+    public string CurrentCaptureNotice
+    {
+        get
+        {
+            if (!IsPerformanceTestRunning) return string.Empty;
+            var elapsed = PerformanceTestSamples.LastOrDefault()?.Elapsed ?? TimeSpan.Zero;
+            return $"本次检测 · {PerformanceTestStatus} · {PerformanceMetrics.TimeLabel(elapsed)} · 已采样 {PerformanceTestSamples.Count} 轮";
+        }
+    }
     public bool IsPerformanceHistoryLoading { get; private set; }
+    public bool CanClearPerformanceReports => _performanceHistoryLoaded && !_clearingReports && !IsPerformanceHistoryLoading
+        && (PerformanceReports.Count > 0 || _performanceReports?.SkippedReportCount > 0);
     public string PerformanceHistoryNotice => IsPerformanceHistoryLoading
         ? "正在读取本机检测报告…"
-        : _performanceHistoryWarning ?? $"最近 {IPerformanceReportStore.RecentReportLimit} 份本机报告";
+        : _performanceHistoryWarning ?? (PerformanceReports.Count == 0 ? string.Empty : $"当前显示 {PerformanceReports.Count} 份本机报告");
 
     public Task StartPerformanceTestAsync(TimeSpan duration, string scenario)
     {
@@ -76,6 +89,7 @@ public sealed partial class MainViewModel
                     else PublishFailedPerformanceSample();
                 }
                 OnPropertyChanged(nameof(PerformanceTestSamples));
+                OnPropertyChanged(nameof(CurrentCaptureNotice));
             }, null), cancellation.Token);
             if (_disposed) return;
 
@@ -87,11 +101,12 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            LastPerformanceReport = report;
-            SetPerformanceReports(PerformanceReports.Prepend(report));
-            OnPropertyChanged(nameof(LastPerformanceReport));
+            await _reportMutation.WaitAsync(_lifetimeToken);
             try
             {
+                LastPerformanceReport = report;
+                SetPerformanceReports(PerformanceReports.Prepend(report));
+                OnPropertyChanged(nameof(LastPerformanceReport));
                 if (_performanceReports is not null)
                     await _performanceReports.SaveAsync(report, _lifetimeToken);
                 if (report.EndReason == DevicePerformanceDetector.AdbUnavailableEndReason)
@@ -103,6 +118,7 @@ public sealed partial class MainViewModel
             {
                 SetStatus("性能报告保存失败，可从当前报告手动导出", InfoBarSeverity.Warning);
             }
+            finally { _reportMutation.Release(); }
         }
         catch (OperationCanceledException) when (_lifetimeToken.IsCancellationRequested) { }
         catch (Exception exception)
@@ -134,7 +150,7 @@ public sealed partial class MainViewModel
             if (_disposed) return;
             _performanceHistoryLoaded = true;
             _performanceHistoryWarning = store.SkippedReportCount > 0
-                ? $"最近 {IPerformanceReportStore.RecentReportLimit} 份报告中已跳过 {store.SkippedReportCount} 份损坏或无法读取的记录"
+                ? $"已跳过 {store.SkippedReportCount} 份损坏或无法读取的记录"
                 : null;
             SetPerformanceReports(PerformanceReports.Concat(reports));
         }
@@ -146,17 +162,58 @@ public sealed partial class MainViewModel
         finally { SetPerformanceHistoryLoading(false); }
     }
 
+    public async Task ClearPerformanceReportsAsync()
+    {
+        if (_disposed || !CanClearPerformanceReports || _performanceReports is not { } store) return;
+        _clearingReports = true;
+        OnPropertyChanged(nameof(CanClearPerformanceReports));
+        try
+        {
+            await _reportMutation.WaitAsync(_lifetimeToken);
+            try
+            {
+                await store.ClearAsync(_lifetimeToken);
+                LastPerformanceReport = null;
+                SetPerformanceReports([]);
+                OnPropertyChanged(nameof(LastPerformanceReport));
+                _performanceHistoryWarning = null;
+                SetStatus("已清除历史检测报告", InfoBarSeverity.Success);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // A deletion can fail after earlier records have already been removed.
+                _performanceHistoryLoaded = false;
+                LastPerformanceReport = null;
+                SetPerformanceReports([]);
+                OnPropertyChanged(nameof(LastPerformanceReport));
+                await LoadPerformanceReportsAsync();
+                SetStatus($"历史报告清除未完成：{error.Message}", InfoBarSeverity.Warning);
+            }
+            finally { _reportMutation.Release(); }
+        }
+        catch (OperationCanceledException) when (_lifetimeToken.IsCancellationRequested) { }
+        finally
+        {
+            _clearingReports = false;
+            OnPropertyChanged(nameof(CanClearPerformanceReports));
+            OnPropertyChanged(nameof(PerformanceHistoryNotice));
+        }
+    }
+
     private void SetPerformanceReports(IEnumerable<DevicePerformanceReport> reports)
     {
         PerformanceReports = reports.DistinctBy(report => report.Id).OrderByDescending(report => report.StartedAt)
             .Take(IPerformanceReportStore.RecentReportLimit).ToArray();
         OnPropertyChanged(nameof(PerformanceReports));
+        OnPropertyChanged(nameof(PerformanceHistoryNotice));
+        OnPropertyChanged(nameof(CanClearPerformanceReports));
     }
 
     private void SetPerformanceHistoryLoading(bool loading)
     {
         IsPerformanceHistoryLoading = loading;
         OnPropertyChanged(nameof(IsPerformanceHistoryLoading));
+        OnPropertyChanged(nameof(CanClearPerformanceReports));
         OnPropertyChanged(nameof(PerformanceHistoryNotice));
     }
 
@@ -167,5 +224,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsPerformanceTestStopping));
         OnPropertyChanged(nameof(CanStartPerformanceTest));
         OnPropertyChanged(nameof(PerformanceTestStatus));
+        OnPropertyChanged(nameof(CurrentCaptureNotice));
     }
 }

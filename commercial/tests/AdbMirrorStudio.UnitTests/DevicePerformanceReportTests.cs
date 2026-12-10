@@ -54,15 +54,17 @@ public sealed class DevicePerformanceReportTests
         Assert.Null(counters.DdrUsagePercent);
     }
 
-    [Fact]
-    public async Task DetectionRetainsCompletedSamplesWhenAppVersionLookupIsCancelled()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DetectionRetainsCompletedSamplesWhenAppVersionLookupIsCancelled(bool unlimited)
     {
         var versionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var runner = new PerformanceRunner { VersionStarted = versionStarted };
         var detector = new DevicePerformanceDetector(new AdbService(runner, Environment.ProcessPath!), TimeProvider.System);
         using var stop = new CancellationTokenSource();
         var run = detector.RunAsync(new PerformanceTarget("test", "测试机", "USB", false, "test"),
-            TimeSpan.FromSeconds(20), _ => { }, stop.Token);
+            unlimited ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(20), _ => { }, stop.Token);
         await versionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         stop.Cancel();
 
@@ -161,6 +163,11 @@ public sealed class DevicePerformanceReportTests
             Assert.Equal(start.AddMinutes(IPerformanceReportStore.RecentReportLimit), reports[0].StartedAt);
             Assert.DoesNotContain(reports, report => report.Id == original.Id);
             Assert.Equal(IPerformanceReportStore.RecentReportLimit + 1, directory.EnumerateFiles("*.json").Count());
+            var otherFile = Path.Combine(directory.FullName, "settings.json");
+            await File.WriteAllTextAsync(otherFile, "{}");
+            await store.ClearAsync(CancellationToken.None);
+            Assert.Empty(await store.LoadAsync(CancellationToken.None));
+            Assert.Equal(otherFile, Assert.Single(directory.EnumerateFiles()).FullName);
         }
         finally { directory.Delete(recursive: true); }
     }

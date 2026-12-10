@@ -12,7 +12,8 @@ public sealed class DevicePerformanceDetector(IAdbService adb, TimeProvider time
     public async Task<DevicePerformanceReport> RunAsync(PerformanceTarget target, TimeSpan duration,
         Action<PerformanceSample> onSample, CancellationToken cancellationToken)
     {
-        if (duration <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(duration));
+        var unlimited = duration == Timeout.InfiniteTimeSpan;
+        if (!unlimited && duration <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(duration));
         var startedAt = timeProvider.GetLocalNow();
         var start = timeProvider.GetTimestamp();
         var samples = new List<PerformanceSample>();
@@ -31,7 +32,7 @@ public sealed class DevicePerformanceDetector(IAdbService adb, TimeProvider time
             while (!token.IsCancellationRequested)
             {
                 var elapsed = timeProvider.GetElapsedTime(start);
-                if (elapsed >= duration) break;
+                if (!unlimited && elapsed >= duration) break;
                 var resourceTask = ReadAsync(() => adb.GetPerformanceCountersAsync(target.Serial, token), token);
                 var frameTask = ReadFramesAsync();
                 await Task.WhenAll(resourceTask, frameTask).ConfigureAwait(false);

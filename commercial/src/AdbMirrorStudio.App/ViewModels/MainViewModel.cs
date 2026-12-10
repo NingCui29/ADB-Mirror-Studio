@@ -450,11 +450,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(CanRunSelectedAppAction));
         }
     }
+    public const string NoDeviceConnected = "未连接设备";
+    public string DeviceSelectionPrompt => Devices.Count == 0 ? NoDeviceConnected : "未选择设备";
     public string SelectedDeviceLabel => GetDeviceLabel(SelectedDeviceSerial);
     public bool IsSelectedDeviceOnline => SelectedMirrorTargetReady;
     public string SelectedTransferDevice => Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial) is { } device
         ? $"{device.DisplayName} · {device.ConnectionLabel}"
-        : "未选择设备";
+        : DeviceSelectionPrompt;
     private readonly Dictionary<string, string> _androidVersions = new(StringComparer.Ordinal);
     public DeviceCardViewModel? HeaderDevice => Devices.FirstOrDefault(device => device.Serial == SelectedDeviceSerial);
     public string HeaderContext
@@ -762,7 +764,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string GetDeviceLabel(string? serial)
     {
-        if (string.IsNullOrWhiteSpace(serial)) return "未选择设备";
+        if (string.IsNullOrWhiteSpace(serial)) return DeviceSelectionPrompt;
         var displayName = Devices.FirstOrDefault(device =>
             string.Equals(device.Serial, serial, StringComparison.Ordinal))?.DisplayName;
         if (string.IsNullOrWhiteSpace(displayName) || string.Equals(displayName, serial, StringComparison.Ordinal))
@@ -1383,6 +1385,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             OnPropertyChanged(nameof(HasNoRecordings));
 
+            OnPropertyChanged(nameof(DeviceSelectionPrompt));
             var resolvedDevice = DeviceTargetSelection.Resolve(selectedDevice, snapshot.Devices, _allowAutomaticDeviceSelection);
             var targetLost = selectedDevice is not null && resolvedDevice is null;
             SelectedDeviceSerial = resolvedDevice;

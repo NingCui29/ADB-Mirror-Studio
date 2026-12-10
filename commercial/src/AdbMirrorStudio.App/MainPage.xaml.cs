@@ -47,7 +47,11 @@ public sealed partial class MainPage : Page
         _performanceTabs = PerformanceWorkspace.TakeViewSwitcher();
         WorkspacePageActions.Children.Add(_performanceTabs);
         WorkspaceDeviceDetails.ContextFlyout = DeviceMoreButton.Flyout;
-        PerformanceWorkspace.ViewChanged += UpdatePerformanceMonitoring;
+        PerformanceWorkspace.ViewChanged += () =>
+        {
+            UpdateWorkspaceContent();
+            UpdatePerformanceMonitoring();
+        };
         SelectSection("screen");
         _autoRefreshTimer.Tick += AutoRefreshTimer_Tick;
         _performanceTimer.Tick += PerformanceTimer_Tick;
@@ -60,8 +64,9 @@ public sealed partial class MainPage : Page
     private void WorkbenchShell_SizeChanged(object sender, SizeChangedEventArgs args)
     {
         if (WorkspaceTitle is null || TasksHeading is null || SettingsHeading is null) return;
-        WorkspaceTitle.FontSize = TasksHeading.FontSize = SettingsHeading.FontSize =
-            Math.Clamp(args.NewSize.Width * 0.032, 25, 34);
+        var titleSize = args.NewSize.Width * 0.032;
+        WorkspaceTitle.FontSize = Math.Clamp(titleSize, 24, 28);
+        TasksHeading.FontSize = SettingsHeading.FontSize = Math.Clamp(titleSize, 25, 34);
     }
 
     private void Guard(Func<Task> operation)
@@ -109,10 +114,7 @@ public sealed partial class MainPage : Page
         if (section == "tasks" && ViewModel is { } historyModel)
             _ = historyModel.LoadPerformanceReportsAsync();
         SettingsView.Visibility = section == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        ScreenScrollViewer.Visibility = section == "screen" ? Visibility.Visible : Visibility.Collapsed;
-        StandardWorkspaceContent.Visibility = section is "screen" or "performance" ? Visibility.Collapsed : Visibility.Visible;
-        PerformanceArea.Visibility = section == "performance" ? Visibility.Visible : Visibility.Collapsed;
-        PerformanceWorkspace.SetWorkspaceActive(section == "performance");
+        UpdateWorkspaceContent();
         WorkspaceDeviceDetails.Visibility = section == "screen" ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceTransferHistory.Visibility = section == "files" ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceAppsTabs.Visibility = section == "apps" ? Visibility.Visible : Visibility.Collapsed;
@@ -134,6 +136,17 @@ public sealed partial class MainPage : Page
         RefreshAppRows();
         if (section == "apps" && ViewModel is { CanUseSelectedDevice: true, InstalledApps.Count: 0 } model)
             Guard(() => model.RefreshInstalledAppsAsync(includeSystemApps: IncludeSystemApps.IsChecked == true));
+    }
+
+    private void UpdateWorkspaceContent()
+    {
+        var hasDevices = ViewModel?.Devices.Count > 0;
+        var showMirror = _selectedSection == "screen" && hasDevices;
+        var showPerformance = _selectedSection == "performance" && (hasDevices || PerformanceWorkspace.IsShowingReport);
+        ScreenScrollViewer.Visibility = showMirror ? Visibility.Visible : Visibility.Collapsed;
+        PerformanceArea.Visibility = showPerformance ? Visibility.Visible : Visibility.Collapsed;
+        StandardWorkspaceContent.Visibility = showMirror || showPerformance ? Visibility.Collapsed : Visibility.Visible;
+        PerformanceWorkspace.SetWorkspaceActive(showPerformance);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -291,6 +304,7 @@ public sealed partial class MainPage : Page
         var unavailable = tiles.Where(tile => !tile.Device.IsOnline && tile.Device.State != DeviceState.Unauthorized).ToArray();
         ShowGroup(OfflineListGroup, OfflineGroupTitle, OfflineList,
             string.Join(" / ", unavailable.Select(tile => tile.Device.StateLabel).Distinct()), unavailable);
+        DeviceSearchEmpty.Text = model.Devices.Count == 0 ? MainViewModel.NoDeviceConnected : "没有匹配的设备";
         DeviceSearchEmpty.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var counts = matches.GroupBy(device => device.StateLabel).Select(group => $"{group.Count()} 台{group.Key}");
         DeviceSearchSummary.Text = queries.Length == 0
@@ -338,6 +352,7 @@ public sealed partial class MainPage : Page
         SendFileTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[send ? "StudioSelectedSegmentStyle" : "StudioSegmentStyle"];
         ReceiveFileTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[send ? "StudioSegmentStyle" : "StudioSelectedSegmentStyle"];
         FileQueueActions.Visibility = SendDirectoryBox.Visibility = send ? Visibility.Visible : Visibility.Collapsed;
+        TransferPathLabel.Text = send ? "设备目标目录" : "设备文件或目录的绝对路径";
         ReceivePathBox.Visibility = send ? Visibility.Collapsed : Visibility.Visible;
     }
 

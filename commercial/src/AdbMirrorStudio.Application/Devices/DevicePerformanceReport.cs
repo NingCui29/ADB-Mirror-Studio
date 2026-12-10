@@ -24,7 +24,11 @@ public static class PerformanceMetrics
         ? number.ToString("F1", CultureInfo.InvariantCulture) + (metric == PerformanceMetric.Fps ? " FPS" : "%")
         : "—";
 
-    public static string TimeLabel(TimeSpan elapsed) => elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+    public static string TimeLabel(TimeSpan elapsed) => elapsed.TotalHours >= 1
+        ? FormattableString.Invariant($"{(long)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}")
+        : elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+
+    public static string DurationLabel(TimeSpan duration) => duration == Timeout.InfiniteTimeSpan ? "不限时" : TimeLabel(duration);
     public static string Temperature(double? value) => value is { } temperature
         ? temperature.ToString("F1", CultureInfo.InvariantCulture) + " °C" : "—";
 }
@@ -103,5 +107,6 @@ public interface IPerformanceReportStore
     const int RecentReportLimit = 50;
     int SkippedReportCount => 0;
     Task<IReadOnlyList<DevicePerformanceReport>> LoadAsync(CancellationToken cancellationToken);
+    Task ClearAsync(CancellationToken cancellationToken);
     Task SaveAsync(DevicePerformanceReport report, CancellationToken cancellationToken);
 }

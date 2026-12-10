@@ -7,7 +7,7 @@
     <Grid x:Name="RootLayout" Background="Transparent" RequestedTheme="Dark"
           ActualThemeChanged="RootLayout_ActualThemeChanged">
         <Grid.RowDefinitions>
-            <RowDefinition x:Name="TitleBarRow" Height="56" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Border x:Name="WindowSurface" Grid.RowSpan="2" IsHitTestVisible="False">
@@ -15,19 +15,20 @@
                 <Style TargetType="Border"><Setter Property="Background" Value="{ThemeResource SkySurfaceBrush}" /></Style>
             </Border.Style>
         </Border>
-        <Grid x:Name="AppTitleBar" Background="Transparent">
-            <Grid Margin="16,0,144,0" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center"
-                  ColumnSpacing="9">
+        <Grid x:Name="AppTitleBar" Height="32" Background="Transparent">
+            <Border Background="{ThemeResource SkySurfaceBrush}" Opacity="0.55" IsHitTestVisible="False" />
+            <Grid Margin="16,0,144,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="31" />
+                    <ColumnDefinition Width="18" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Image Width="31" Height="31" Source="ms-appx:///Assets/Square44x44Logo.scale-200.png" AutomationProperties.AccessibilityView="Raw" />
-                <TextBlock Grid.Column="1" Text="Mirror Studio" FontSize="15" FontWeight="SemiBold"
+                <Image Width="18" Height="18" Source="ms-appx:///Assets/Square44x44Logo.scale-200.png" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock Grid.Column="1" Text="Mirror Studio" FontSize="13" FontWeight="SemiBold"
                            Foreground="{ThemeResource SkyOnSurfaceBrush}"
-                           LineHeight="20" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center" />
+                           VerticalAlignment="Center" />
             </Grid>
-            <Border Height="1" VerticalAlignment="Bottom" Background="{ThemeResource SkyOutlineVariantBrush}" IsHitTestVisible="False" />
+            <Border Height="1" VerticalAlignment="Bottom" Background="{ThemeResource StudioShellDividerBrush}" IsHitTestVisible="False" />
         </Grid>
         <Frame x:Name="RootFrame" Grid.Row="1" Background="Transparent" />
     </Grid>

@@ -254,7 +254,7 @@
       <RowDefinition x:Name="WorkspaceRow0" Height="*" />
       <RowDefinition x:Name="WorkspaceRow1" Height="0" />
     </Grid.RowDefinitions>
-    <Border x:Name="DeviceRail" Padding="11,16,11,13" Background="Transparent" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,0,1,0">
+    <Border x:Name="DeviceRail" Padding="11,16,11,13" Background="Transparent" BorderBrush="{ThemeResource StudioShellDividerBrush}" BorderThickness="0,0,1,0">
       <Grid x:Name="RailLayout">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
@@ -396,32 +396,22 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid x:Name="DeviceHeader" ColumnSpacing="15">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition x:Name="DeviceToolbarRow" Height="0" />
-          </Grid.RowDefinitions>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition x:Name="DeviceToolbarColumn" Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <StackPanel Spacing="4">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-              <Ellipse Width="6" Height="6" Fill="{Binding HeaderDevice.StateIndicatorBrush}" VerticalAlignment="Center"
-                       Visibility="{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}}" />
-              <TextBlock Grid.Column="1" Style="{StaticResource MaterialCaptionStyle}" TextTrimming="CharacterEllipsis"
-                         Text="{Binding HeaderContext}" ToolTipService.ToolTip="{Binding HeaderContext}" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-              <TextBlock x:Name="WorkspaceTitle" Text="屏幕镜像" FontSize="32" FontWeight="Bold" />
-              <ProgressRing Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Width="18" Height="18"
-                            AutomationProperties.Name="正在处理" IsActive="{Binding IsBusy}"
-                            Visibility="{Binding IsBusy, Converter={StaticResource BooleanVisibility}}" />
-            </Grid>
-          </StackPanel>
-          <StackPanel x:Name="WorkspacePageActions" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+        <Grid x:Name="DeviceHeader" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4" ColumnSpacing="12">
+          <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+            <Ellipse Width="6" Height="6" Fill="{Binding HeaderDevice.StateIndicatorBrush}" VerticalAlignment="Center"
+                     Visibility="{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}}" />
+            <TextBlock Grid.Column="1" Style="{StaticResource MaterialCaptionStyle}" TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis" Text="{Binding HeaderContext}" ToolTipService.ToolTip="{Binding HeaderContext}" />
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+            <TextBlock x:Name="WorkspaceTitle" Text="屏幕镜像" FontSize="28" FontWeight="SemiBold" />
+            <ProgressRing Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Width="18" Height="18"
+                          AutomationProperties.Name="正在处理" IsActive="{Binding IsBusy}"
+                          Visibility="{Binding IsBusy, Converter={StaticResource BooleanVisibility}}" />
+          </Grid>
+          <StackPanel x:Name="WorkspacePageActions" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <Button x:Name="WorkspaceDeviceDetails" Content="设备详情" Click="DeviceDetails_Click" IsEnabled="{Binding CanUseSelectedDevice}"
-                    Style="{StaticResource MaterialTextButtonStyle}" />
+                    Style="{StaticResource MaterialTonalButtonStyle}" />
             <Button x:Name="WorkspaceTransferHistory" Content="传输记录" Click="OpenTasks_Click" Style="{StaticResource MaterialTextButtonStyle}" Visibility="Collapsed" />
             <Border x:Name="WorkspaceAppsTabs" Style="{StaticResource StudioSegmentGroupStyle}" Visibility="Collapsed">
               <StackPanel Orientation="Horizontal" Spacing="3">
@@ -470,13 +460,14 @@
                 </Border>
                 <Border Grid.Row="1" Padding="14,10" Background="{ThemeResource SkySurfaceContainerBrush}"
                         BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,0,0,1">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <TextBox x:Name="SendDirectoryBox" Header="设备目标目录" FontFamily="Consolas" MaxLength="1024"
+                  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="12" RowSpacing="6">
+                    <TextBlock x:Name="TransferPathLabel" Text="设备目标目录" VerticalAlignment="Center" />
+                    <TextBox x:Name="SendDirectoryBox" Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
                              Text="{Binding RemoteSendDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBox x:Name="ReceivePathBox" Header="设备文件或目录的绝对路径" FontFamily="Consolas" MaxLength="1024"
+                    <TextBox x:Name="ReceivePathBox" Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
                              Text="{Binding RemoteFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              PlaceholderText="/sdcard/Download/demo.log" Visibility="Collapsed" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Bottom" Margin="0,0,0,5">
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="7" HorizontalAlignment="Right" VerticalAlignment="Center">
                       <Grid>
                         <Border Style="{StaticResource StudioStatusBadgeStyle}" Visibility="{Binding IsSelectedDeviceOnline, Converter={StaticResource BooleanVisibility}, ConverterParameter=Invert}">
                           <TextBlock Style="{StaticResource StudioBadgeTextStyle}" Text="离线" />
@@ -485,9 +476,9 @@
                           <TextBlock Style="{StaticResource StudioBadgeTextStyle}" Text="在线" Foreground="{ThemeResource SkySuccessBrush}" />
                         </Border>
                       </Grid>
-                      <TextBlock Text="{Binding SelectedTransferDevice}" VerticalAlignment="Center" MaxWidth="130" TextTrimming="CharacterEllipsis"
+                      <TextBlock Grid.Column="1" Text="{Binding SelectedTransferDevice}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  ToolTipService.ToolTip="{Binding SelectedTransferDevice}" Style="{StaticResource MaterialCaptionStyle}" />
-                    </StackPanel>
+                    </Grid>
                   </Grid>
                 </Border>
                 <Border x:Name="FilesSendCard" Grid.Row="2" AllowDrop="True" DragOver="FileDrop_DragOver" Drop="FileDrop_Drop">
@@ -719,7 +710,7 @@
                 <Border Width="64" Height="64" CornerRadius="20" HorizontalAlignment="Left" Background="{ThemeResource SkyPrimaryBrush}">
                   <FontIcon Glyph="" FontSize="30" Foreground="{ThemeResource SkyOnPrimaryBrush}" />
                 </Border>
-                <TextBlock Text="连接设备，开始工作" FontSize="26" FontWeight="SemiBold" Foreground="{ThemeResource SkyOnPrimaryContainerBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding DeviceSelectionPrompt}" FontSize="26" FontWeight="SemiBold" Foreground="{ThemeResource SkyOnPrimaryContainerBrush}" TextWrapping="Wrap" />
                 <TextBlock Text="在电脑上查看屏幕、传输文件和管理应用。连接后，在设备列表中选择要操作的设备。" Foreground="{ThemeResource SkyOnPrimaryContainerBrush}" TextWrapping="Wrap" FontSize="15" MaxWidth="640" HorizontalAlignment="Left" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <Button Content="添加无线设备" Click="OpenAddDevice_Click" Style="{StaticResource MaterialFilledButtonStyle}" />
@@ -764,7 +755,7 @@
         </Grid>
         <Grid x:Name="ScreenScrollViewer" Grid.Row="1" Margin="0,0,0,24">
           <Grid x:Name="MirrorViewport">
-            <Border x:Name="MirrorLaunchCard" Background="#111316" BorderBrush="{ThemeResource SkyOutlineVariantBrush}"
+            <Border x:Name="MirrorLaunchCard" Background="#111316" BorderBrush="{ThemeResource StudioShellDividerBrush}"
                     BorderThickness="1" CornerRadius="12" AllowDrop="True" DragOver="ScreenDrop_DragOver" Drop="ScreenDrop_Drop">
               <Grid>
                 <Grid.RowDefinitions>

@@ -2,7 +2,7 @@
 
 Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏、文件传输和环境诊断工作台。界面采用 WinUI 3。ADB、scrcpy 和应用运行时均可随便携包分发。所有功能永久免费，无账户、无试用、无订阅、无激活和功能分级。
 
-> 当前发行版为 `V3.1.0-2026.12.09`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
+> 当前发行版为 `V3.2.0-2026.12.10`。界面版本号包含实际打包日期。个人、组织和企业均可在合法授权的设备上免费使用全部功能。
 
 ## 系统要求
 
@@ -114,7 +114,7 @@ Mirror Studio 是面向 Windows 的 Android 设备连接、屏幕镜像、录屏
 
 ## 安装或便携运行
 
-[下载 Mirror Studio 3.1.0 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.1.0-2026.12.09)。已安装 `V3.0.3-2026.12.08` 的用户可参照首页的[增量升级步骤](../README.md#增量升级步骤)。覆盖升级、修复安装和全新安装的适用条件见[何时使用完整安装包](../README.md#何时使用完整安装包)。
+[下载 Mirror Studio 3.2.0 和 SHA-256 校验清单](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.2.0-2026.12.10)。已安装 `V3.1.0-2026.12.09` 的用户可参照首页的[增量升级步骤](../README.md#增量升级步骤)。覆盖升级、修复安装和全新安装的适用条件见[何时使用完整安装包](../README.md#何时使用完整安装包)。
 
 推荐安装方式：
 
@@ -352,7 +352,7 @@ commercial/
 
 ```text
 commercial\artifacts\release\
-  AdbMirrorStudio-V3.1.0-yyyy.MM.dd-win-x64.zip
+  AdbMirrorStudio-V3.2.0-yyyy.MM.dd-win-x64.zip
 ```
 
 生成安装版：
@@ -369,7 +369,7 @@ commercial\artifacts\release\
 
 ```text
 commercial\artifacts\installer\
-  ADB-Mirror-Studio-Setup-V3.1.0-yyyy.MM.dd-win-x64.exe
+  ADB-Mirror-Studio-Setup-V3.2.0-yyyy.MM.dd-win-x64.exe
 ```
 
 ## 第三方组件

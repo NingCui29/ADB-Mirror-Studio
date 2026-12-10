@@ -121,6 +121,7 @@ public sealed partial class MainWindow : Window
             Set("SkySurfaceContainerHighBrush", Tone(0x25203444, 0x2CDAEEFA));
             Set("SkySecondaryContainerBrush", raised);
             Set("SkyOutlineVariantBrush", Tone(0x421A303D, 0x45CBE1EF));
+            Set("StudioShellDividerBrush", Tone(0x291A303D, 0x2BCBE1EF));
             Set("StudioPopupBrush", Tone(0xECF6FBFC, 0xEE1D2B31));
             Set("StudioSuccessTintBrush", Tone(0x2110704B, 0x2648CA96));
             Set("SkyOnSurfaceBrush", Tone(0xFF233237, 0xFFF1F7F7));
@@ -167,7 +168,6 @@ public sealed partial class MainWindow : Window
         }
         else AppWindow.SetPresenter(AppWindowPresenterKind.Default);
         AppTitleBar.Visibility = enable ? Visibility.Collapsed : Visibility.Visible;
-        TitleBarRow.Height = new GridLength(enable ? 0 : 56);
         UpdateGlassVisibility();
     }
 

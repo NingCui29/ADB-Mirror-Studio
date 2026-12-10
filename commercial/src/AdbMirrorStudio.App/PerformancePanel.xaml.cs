@@ -116,19 +116,13 @@ public sealed partial class PerformancePanel : UserControl
 
     private bool _workspaceActive;
     private bool _liveRenderQueued;
-    private Guid? _pendingReport;
 
     internal void SetWorkspaceActive(bool active)
     {
         if (_workspaceActive == active) return;
         _workspaceActive = active;
         if (!active) return;
-        if (_pendingReport is { } id)
-        {
-            _pendingReport = null;
-            ShowTaskReport(id);
-        }
-        else if (IsShowingReport)
+        if (IsShowingReport)
         {
             RenderHistory();
             UpdateReportVisibility();
@@ -152,15 +146,6 @@ public sealed partial class PerformancePanel : UserControl
     {
         switch (e.PropertyName)
         {
-            case nameof(MainViewModel.LastPerformanceReport):
-                if (!_workspaceActive)
-                {
-                    _pendingReport = _model?.LastPerformanceReport?.Id;
-                    break;
-                }
-                RenderHistory(_model?.LastPerformanceReport?.Id);
-                ShowReport();
-                break;
             case nameof(MainViewModel.PerformanceReports):
                 if (_workspaceActive && IsShowingReport) RenderHistory();
                 break;
@@ -269,12 +254,12 @@ public sealed partial class PerformancePanel : UserControl
         var latest = samples.LastOrDefault();
         var elapsed = latest?.Elapsed ?? TimeSpan.Zero;
         var recent = samples.Where(sample => elapsed - sample.Elapsed <= TimeSpan.FromSeconds(30)).ToArray();
-        StartStopButton.Content = running ? "停止并生成报告" : "开始检测";
+        StartStopButton.Content = running ? "停止检测" : "开始检测";
         StartStopButton.IsEnabled = !stopping && (running || canStart);
         ScenarioBox.IsEnabled = DurationBox.IsEnabled = !running;
         var status = running && _model is { } model
             ? model.PerformanceTestStatus
-            : canStart ? "待开始" : "选择在线设备后开始检测";
+            : canStart ? _model!.PerformanceTestStatus : "选择在线设备后开始检测";
         if (LiveStatus.Text != status)
         {
             LiveStatus.Text = status;
@@ -284,11 +269,10 @@ public sealed partial class PerformancePanel : UserControl
                 FrameworkElementAutomationPeer.CreatePeerForElement(LiveStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
         }
-        var durationSeconds = 60;
-        LiveElapsed.Text = DurationBox.SelectedItem is ComboBoxItem { Tag: string seconds } && int.TryParse(seconds, out durationSeconds)
-            ? $"{PerformanceMetrics.TimeLabel(elapsed)} / {PerformanceMetrics.TimeLabel(TimeSpan.FromSeconds(durationSeconds))}"
-            : PerformanceMetrics.TimeLabel(elapsed);
-        CaptureProgress.Value = running && _model is { } active ? Math.Clamp(100 * elapsed / active.PerformanceTestDuration, 0, 100) : 0;
+        var duration = running ? _model!.PerformanceTestDuration : SelectedDuration;
+        LiveElapsed.Text = $"{PerformanceMetrics.TimeLabel(elapsed)} / {PerformanceMetrics.DurationLabel(duration)}";
+        CaptureProgress.IsIndeterminate = running && duration == Timeout.InfiniteTimeSpan;
+        CaptureProgress.Value = running && duration > TimeSpan.Zero ? Math.Clamp(100 * elapsed / duration, 0, 100) : 0;
 
         foreach (var card in _cards)
         {
@@ -318,7 +302,7 @@ public sealed partial class PerformancePanel : UserControl
         LiveSampleDetail.Text = _liveInspection is { } sample
             ? $"{PerformanceMetrics.TimeLabel(sample.Elapsed)} · {_liveMetric.Format(sample.Value(_liveMetric))}" : string.Empty;
         var span = shown.Count == 0 && elapsed == TimeSpan.Zero
-            ? TimeSpan.FromSeconds(_recentLiveRange ? 30 : durationSeconds > 0 ? durationSeconds : 60)
+            ? TimeSpan.FromSeconds(_recentLiveRange ? 30 : duration > TimeSpan.Zero ? duration.TotalSeconds : 60)
             : elapsed - start;
         LiveTrend.Show(shown, _liveMetric, span, _liveInspection, start: start);
     }
@@ -365,8 +349,7 @@ public sealed partial class PerformancePanel : UserControl
             await model.StopPerformanceTestAsync();
             return;
         }
-        if (DurationBox.SelectedItem is ComboBoxItem { Tag: string text } && int.TryParse(text, out var seconds))
-            await model.StartPerformanceTestAsync(TimeSpan.FromSeconds(seconds), ScenarioBox.Text);
+        await model.StartPerformanceTestAsync(SelectedDuration, ScenarioBox.Text);
     }
 
     private void ShowLive_Click(object sender, RoutedEventArgs e) => ShowLive();
@@ -380,6 +363,10 @@ public sealed partial class PerformancePanel : UserControl
         ViewChanged?.Invoke();
         RenderLive();
     }
+
+    private TimeSpan SelectedDuration => DurationBox.SelectedItem is ComboBoxItem { Tag: string tag }
+        ? tag == "unlimited" ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(int.Parse(tag, System.Globalization.CultureInfo.InvariantCulture))
+        : Timeout.InfiniteTimeSpan;
 
     private void ShowReport_Click(object sender, RoutedEventArgs e)
     {
@@ -445,7 +432,7 @@ public sealed partial class PerformancePanel : UserControl
         MinimumFps.Text = PerformanceMetric.Fps.Format(fps.Minimum?.Fps);
         ValidFps.Text = $"{fps.Count} / {report.Samples.Count}";
         ReportSummaryLine.Text = report.Target.Scenario;
-        ReportTiming.Text = $"采样 {PerformanceMetrics.TimeLabel(report.Elapsed)} / 目标 {PerformanceMetrics.TimeLabel(report.PlannedDuration)} · {report.Samples.Count} 轮 · {report.EndReason}";
+        ReportTiming.Text = $"采样 {PerformanceMetrics.TimeLabel(report.Elapsed)} / 目标 {PerformanceMetrics.DurationLabel(report.PlannedDuration)} · {report.Samples.Count} 轮 · {report.EndReason}";
         var apps = report.Samples.Where(sample => sample.Package is not null)
             .Select(sample => $"{sample.Package}{(sample.AppVersion is { } version ? " " + version : string.Empty)}").Distinct().ToArray();
         RenderContext([
@@ -583,6 +570,22 @@ public sealed partial class PerformancePanel : UserControl
             button.Content = $"{label} {measure.Format(sample.Value(measure))} · {PerformanceMetrics.TimeLabel(sample.Elapsed)}";
             button.Tag = FindSample(report, sample);
         }
+    }
+
+    private async void ClearReportHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_model is not { CanClearPerformanceReports: true } model) return;
+        var dialog = new StudioDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "清除全部历史检测报告？",
+            Content = "将永久删除本机保存的所有性能检测报告，包括早于最近 50 份的记录。",
+            PrimaryButtonText = "清除全部",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await model.ClearPerformanceReportsAsync();
     }
 
     private async void ExportReport_Click(object sender, RoutedEventArgs e)

@@ -40,6 +40,7 @@ public sealed partial class MainPage
         }
         if (args.PropertyName is "SelectedDeviceSerial" or "CanUseSelectedDevice" or "MirrorAudioEnabled")
             UpdateEmbeddedMirror();
+        if (args.PropertyName == "HasSelectedDevice") UpdateWorkspaceContent();
         if (args.PropertyName == "IsPerformanceTestRunning") UpdatePerformanceMonitoring();
         if (args.PropertyName is "ActiveTaskCount" or "LatestDownload" or "IsPerformanceTestRunning" or "LastPerformanceReport"
             or "PerformanceReports" or "PerformanceTestStatus" or "UpdateStatusText")
