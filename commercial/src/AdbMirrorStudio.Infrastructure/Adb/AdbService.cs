@@ -362,14 +362,41 @@ public sealed partial class AdbService(ICommandRunner commandRunner, string adbP
         string StagePath(string target) => Path.Combine(staged, Path.GetRelativePath(destination, target));
     }
 
+    public async Task<IReadOnlyList<DevicePathEntry>> ListDirectoryAsync(
+        string serial, string directory, bool includeFiles, CancellationToken cancellationToken = default)
+    {
+        ValidateSerial(serial);
+        ValidateRemotePath(directory, nameof(directory));
+        var parts = directory.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(part => part is "." or ".."))
+            throw new ArgumentException("目录不能包含 . 或 .. 路径段。", nameof(directory));
+        var path = "/" + string.Join('/', parts);
+        var prefix = path == "/" ? "/" : path + "/";
+        var quoted = QuoteRemoteShellArgument(path);
+        var entries = new List<DevicePathEntry>();
+        foreach (var type in includeFiles ? new[] { "d", "f" } : new[] { "d" })
+        {
+            var children = await EnumerateRemotePathsAsync(serial.Trim(), quoted, type, cancellationToken, immediateChildren: true);
+            foreach (var child in children.Order(StringComparer.OrdinalIgnoreCase).ThenBy(child => child, StringComparer.Ordinal))
+            {
+                if (!child.StartsWith(prefix, StringComparison.Ordinal) || child.Length == prefix.Length ||
+                    child.AsSpan(prefix.Length).Contains('/') || child.Any(char.IsControl)) continue;
+                entries.Add(new DevicePathEntry(child, type == "d"));
+            }
+        }
+        return entries;
+    }
+
     private async Task<IReadOnlyList<string>> EnumerateRemotePathsAsync(
-        string serial, string quotedRemote, string type, CancellationToken cancellationToken)
+        string serial, string quotedRemote, string type, CancellationToken cancellationToken, bool immediateChildren = false)
     {
         const string terminator = "\0ADB_MIRROR_LIST_END\0";
+        var depth = immediateChildren ? " -mindepth 1 -maxdepth 1" : "";
         var result = await ExecuteAsync(
-            ["-s", serial, "shell", $"find -L {quotedRemote} -type {type} -print0 && printf '\\0ADB_MIRROR_LIST_END\\0'"],
+            ["-s", serial, "shell", $"find -L {quotedRemote}{depth} -type {type} -print0 && printf '\\0ADB_MIRROR_LIST_END\\0'"],
             TimeSpan.FromSeconds(30), cancellationToken);
-        if (result.StandardOutput.Length > 1_000_000 || !result.StandardOutput.EndsWith(terminator, StringComparison.Ordinal))
+        if (result.StandardOutputTruncation != OutputTruncation.None || result.StandardOutput.Length > 1_000_000 ||
+            !result.StandardOutput.EndsWith(terminator, StringComparison.Ordinal))
             throw new AdbCommandException("设备目录列表过大或输出不完整，请分批下载。");
         var paths = result.StandardOutput[..^terminator.Length].Split('\0', StringSplitOptions.RemoveEmptyEntries);
         if (paths.Length > 10000) throw new AdbCommandException("设备目录超过 10000 个条目，请分批下载。");

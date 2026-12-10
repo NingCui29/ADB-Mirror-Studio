@@ -462,11 +462,16 @@
                         BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,0,0,1">
                   <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="12" RowSpacing="6">
                     <TextBlock x:Name="TransferPathLabel" Text="设备目标目录" VerticalAlignment="Center" />
-                    <TextBox x:Name="SendDirectoryBox" Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
+                    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox x:Name="SendDirectoryBox" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
                              Text="{Binding RemoteSendDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBox x:Name="ReceivePathBox" Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
+                      <TextBox x:Name="ReceivePathBox" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
                              Text="{Binding RemoteFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              PlaceholderText="/sdcard/Download/demo.log" Visibility="Collapsed" />
+                      <Button x:Name="BrowseDevicePath" Grid.Column="1" Content="浏览…" Click="BrowseDevicePath_Click"
+                              AutomationProperties.Name="浏览设备目标目录" IsEnabled="{Binding IsSelectedDeviceOnline}"
+                              Style="{StaticResource MaterialOutlinedButtonStyle}" />
+                    </Grid>
                     <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="7" HorizontalAlignment="Right" VerticalAlignment="Center">
                       <Grid>
                         <Border Style="{StaticResource StudioStatusBadgeStyle}" Visibility="{Binding IsSelectedDeviceOnline, Converter={StaticResource BooleanVisibility}, ConverterParameter=Invert}">
@@ -703,8 +708,12 @@
             </Border>
           </ScrollViewer>
         </Grid>
-        <ScrollViewer x:Name="EmptyWorkspace" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}, ConverterParameter=Invert}">
-          <StackPanel Spacing="20" MaxWidth="1000" HorizontalAlignment="Stretch" Padding="0,0,4,12">
+        <ScrollViewer x:Name="EmptyWorkspace" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                      Visibility="{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}, ConverterParameter=Invert}">
+          <Grid RowDefinitions="Auto,Auto" RowSpacing="20" Padding="0,0,4,12" VerticalAlignment="Top">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="1000" />
+            </Grid.ColumnDefinitions>
             <Border Background="{ThemeResource SkyPrimaryContainerBrush}" CornerRadius="16" Padding="24">
               <StackPanel Spacing="16">
                 <Border Width="64" Height="64" CornerRadius="20" HorizontalAlignment="Left" Background="{ThemeResource SkyPrimaryBrush}">
@@ -718,7 +727,7 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-            <Border Style="{StaticResource SurfaceCardStyle}" VerticalAlignment="Top">
+            <Border Grid.Row="1" Style="{StaticResource SurfaceCardStyle}" VerticalAlignment="Top">
               <StackPanel Spacing="18">
                 <TextBlock Text="通过 USB 连接" Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap" />
                 <Grid ColumnSpacing="16">
@@ -750,7 +759,7 @@
                 <Button Content="设备未出现？打开诊断" Click="OpenDiagnostics_Click" Style="{StaticResource MaterialTextButtonStyle}" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
-          </StackPanel>
+          </Grid>
         </ScrollViewer>
         </Grid>
         <Grid x:Name="ScreenScrollViewer" Grid.Row="1" Margin="0,0,0,24">

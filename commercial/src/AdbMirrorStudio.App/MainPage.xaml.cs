@@ -353,7 +353,21 @@ public sealed partial class MainPage : Page
         ReceiveFileTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[send ? "StudioSegmentStyle" : "StudioSelectedSegmentStyle"];
         FileQueueActions.Visibility = SendDirectoryBox.Visibility = send ? Visibility.Visible : Visibility.Collapsed;
         TransferPathLabel.Text = send ? "设备目标目录" : "设备文件或目录的绝对路径";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BrowseDevicePath, send ? "浏览设备目标目录" : "浏览设备文件或目录");
         ReceivePathBox.Visibility = send ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void BrowseDevicePath_Click(object sender, RoutedEventArgs args)
+    {
+        if (_shutdown || XamlRoot is not { } root || StudioDialog.IsActive(root) ||
+            ViewModel is not { IsSelectedDeviceOnline: true, SelectedDeviceSerial: { } serial } model) return;
+        bool receive = ReceivePathBox.Visibility == Visibility.Visible;
+        var picker = new DevicePathPicker(model, serial, receive);
+        var path = await picker.PickAsync(root, receive ? model.RemoteFilePath : model.RemoteSendDirectory);
+        if (_shutdown || path is null || !model.IsSelectedDeviceOnline || model.SelectedDeviceSerial != serial ||
+            receive != (ReceivePathBox.Visibility == Visibility.Visible)) return;
+        if (receive) model.RemoteFilePath = path;
+        else model.RemoteSendDirectory = path;
     }
 
     private async void ClearHistory_Click(object sender, RoutedEventArgs e)

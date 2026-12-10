@@ -14,6 +14,7 @@ public interface IAdbService
     Task<string> EnableTcpIpAsync(string serial, int port = 5555, CancellationToken cancellationToken = default);
     Task<string> InstallApkAsync(string serial, string apkPath, CancellationToken cancellationToken = default);
     Task<string> PushFileAsync(string serial, string localPath, string remoteDirectory = "/sdcard/Download/", CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<DevicePathEntry>> ListDirectoryAsync(string serial, string directory, bool includeFiles, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     Task<bool> IsOnlineAsync(string serial, CancellationToken cancellationToken = default);
     Task<DeviceDetails> GetDeviceDetailsAsync(string serial, CancellationToken cancellationToken = default);
     Task<DevicePerformanceCounters> GetPerformanceCountersAsync(string serial, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -31,6 +32,11 @@ public interface IAdbService
     Task<string> RunShellCommandAsync(string serial, string command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     Task<IReadOnlyList<UiTestNode>> InspectUiAsync(string serial, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     Task ExecuteUiStepAsync(string serial, UiTestStep step, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
+
+public sealed record DevicePathEntry(string FullPath, bool IsDirectory)
+{
+    public string Name => FullPath == "/" ? "/" : FullPath[(FullPath.LastIndexOf('/') + 1)..];
 }
 
 public sealed class AdbCommandException(string message, int? exitCode = null, bool timedOut = false) : Exception(message)

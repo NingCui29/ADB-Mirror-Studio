@@ -394,6 +394,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
     public string RemoteFilePathPreview => IsAbsoluteDevicePath(RemoteFilePath) ? RemoteFilePath.Trim() : "—";
+    internal async Task<IReadOnlyList<DevicePathEntry>> ListDeviceDirectoryAsync(
+        string serial, string directory, bool includeFiles, CancellationToken cancellationToken)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetimeToken);
+        return await _adb.ListDirectoryAsync(serial, directory, includeFiles, lifetime.Token);
+    }
+
     public string RemoteFileName => IsAbsoluteDevicePath(RemoteFilePath)
         ? RemoteFilePath.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "/"
         : "等待设备路径";

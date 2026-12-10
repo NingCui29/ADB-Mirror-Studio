@@ -237,6 +237,18 @@
     #studio-redesign .s-transfer-location { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 7px; }
     #studio-redesign .s-transfer-location .s-icon, #studio-redesign .s-transfer-location .lucide { color: var(--accent-text); }
     #studio-redesign .s-transfer-location input { font-family: var(--mono); }
+    #studio-redesign .s-folder-list { display: grid; align-content: start; min-height: 88px; max-height: 234px; overflow-y: auto; border-block: 1px solid var(--edge); padding-block: 4px; }
+    #studio-redesign .s-path-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: stretch; border: 1px solid transparent; border-radius: 7px; }
+    #studio-redesign .s-path-row:hover { background: var(--raised); }
+    #studio-redesign .s-path-row:has(input:checked) { color: var(--accent-text); border-color: var(--edge); background: var(--tint); }
+    #studio-redesign .s-path-row label { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 39px; padding: 4px 8px; overflow-wrap: anywhere; user-select: none; }
+    #studio-redesign .s-path-row input { flex: none; margin: 0; accent-color: var(--accent); }
+    #studio-redesign .s-path-row .s-button { color: var(--accent-text); font-weight: 500; }
+    @media (pointer: coarse) {
+      #studio-redesign .s-path-row :is(label,button) { min-height: 44px; }
+    }
+    #studio-redesign .s-folder-actions { justify-content: flex-end; }
+    #studio-redesign .s-folder-actions .s-primary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     #studio-redesign .s-transfer-device { padding-bottom: 5px; min-width: 0; }
     #studio-redesign .s-transfer-queue { min-height: 173px; max-height: 282px; overflow: auto; }
     #studio-redesign .s-transfer-queue[data-over="true"] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--tint); }
@@ -570,7 +582,7 @@
       ];
       const durationOptions = [[30,'30 秒'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟']];
       const appearances = [['glass','毛玻璃','系统模糊'],['light','暖灰','#F6F3ED'],['dark','石墨灰','#17181A']];
-      const releasedVersion = 'V3.2.0-2026.12.10';
+      const releasedVersion = 'V3.3.0-2026.12.10';
       const state = {
         page: 'mirror', device: 'pixel', theme: 'glass', glassTone: 'system', glassAmount: 50, preset: 'balanced', audio: true, autoScan: true,
         mirror: new Map([
@@ -986,6 +998,71 @@
         return path.split('/').filter(Boolean).at(-1) ?? '/';
       }
 
+      const demoFolders = [
+        '/sdcard', '/sdcard/DCIM', '/sdcard/DCIM/Camera', '/sdcard/Documents',
+        '/sdcard/Download', '/sdcard/Download/Logs', '/sdcard/Download/共享文件',
+        '/sdcard/Movies', '/sdcard/Music', '/sdcard/Pictures', '/sdcard/Pictures/Screenshots',
+      ];
+      const demoFiles = [
+        '/sdcard/Download/demo.log', '/sdcard/Download/screen-sample.png',
+        '/sdcard/Download/Logs/session-log.txt', '/sdcard/Pictures/Screenshots/屏幕截图.png',
+      ];
+      const parentFolder = path => path.slice(0,path.lastIndexOf('/'));
+
+      function updatePickLabel(path) {
+        modal.querySelector('[data-action="accept-folder"]').textContent =
+          '选择 ' + sourceName(path) + (path.endsWith('/') ? ' 目录' : '');
+      }
+
+      function showFolder(path, selectedFile = '') {
+        const current = modal.querySelector('[data-current-folder]');
+        const previous = current.textContent;
+        current.textContent = path + '/';
+        const selection = selectedFile || (parentFolder(previous.slice(0,-1)) === path ? previous : current.textContent);
+        const up = modal.querySelector('[data-folder-up]');
+        up.dataset.path = parentFolder(path);
+        up.disabled = path === '/sdcard';
+        const list = modal.querySelector('[data-folder-list]');
+        const row = value => {
+          const isFolder = value.endsWith('/');
+          const isCurrent = value === current.textContent;
+          const name = esc(sourceName(value));
+          const open = isFolder && !isCurrent ? button('view-folder','打开','s-plain',
+            'data-path="' + esc(value.slice(0,-1)) + '" aria-label="打开 ' + name + ' 目录"') : '';
+          return '<div class="s-path-row"><label class="cursor-interaction">' +
+            '<input type="radio" name="s-picker-path" value="' + esc(value) + '"' + (value === selection ? ' checked' : '') + '>' +
+            (isFolder ? icon('folder','▱') : icon('file-text','▤')) + '<span>' + (isCurrent ? '当前目录' : name) + '</span>' +
+            '</label>' + open + '</div>';
+        };
+        const receiving = state.filesView === 'receive';
+        const folders = demoFolders.filter(folder => parentFolder(folder) === path).map(folder => row(folder + '/'));
+        const files = receiving ? demoFiles.filter(file => parentFolder(file) === path).map(row) : [];
+        const entries = folders.concat(files).join('');
+        list.innerHTML = row(current.textContent) + (entries || '<p class="s-empty">' + (receiving ? '目录为空' : '没有子目录') + '</p>');
+        list.scrollTop = 0;
+        updatePickLabel(selection);
+        updateIcons();
+        list.querySelector('input:checked').focus();
+      }
+
+      function browseFolder() {
+        const receiving = state.filesView === 'receive';
+        const requested = (receiving ? state.remote : state.folder).trim().replace(/\/+$/,'');
+        const selectedFile = receiving && demoFiles.includes(requested) ? requested : '';
+        const directory = selectedFile ? parentFolder(selectedFile) : requested;
+        const start = demoFolders.includes(directory) ? directory : '/sdcard';
+        const fallback = directory && directory !== start
+          ? '<p class="s-meta">输入的路径未收录在示例目录中，已打开内部存储。</p>' : '';
+        openDialog(receiving ? '选择设备文件或目录' : '选择设备目标目录',
+          '<p class="s-meta">' + esc(device().name) + ' · 内部存储</p>' + fallback +
+          '<div class="s-row s-between"><strong class="s-mono s-safe-wrap" data-current-folder role="status"></strong>' +
+          button('view-folder',icon('arrow-up','↑') + '上一级','s-plain','data-folder-up') + '</div>' +
+          '<div class="s-folder-list" data-folder-list role="group" aria-label="' + (receiving ? '文件或目录' : '子目录') + '"></div>' +
+          '<div class="s-row s-folder-actions">' + button('close-modal','取消') +
+          button('accept-folder','选择','s-primary') + '</div>');
+        showFolder(start,selectedFile);
+      }
+
       function filesPage() {
         const sending = state.filesView === 'send';
         const target = device();
@@ -1000,9 +1077,13 @@
         const toolbar = '<div class="s-transfer-bar s-row s-between">' +
           switcher('files',[['send','发送到设备'],['receive','从设备获取']],state.filesView) + controls + '</div>';
         const pathLabel = sending ? '设备目标目录' : '设备文件或目录的绝对路径';
-        const location = '<div class="s-transfer-path">' + field(pathLabel,'<span class="s-transfer-location">' +
+        const pathField = field(pathLabel,'<span class="s-transfer-location">' +
           icon(sending ? 'folder' : 'folder-open','▱') + input(sending ? 'folder' : 'remote',path,sending ? '/sdcard/Download/' : '/sdcard/Download/demo.log') +
-          '</span>') + '<div class="s-transfer-device s-row">' + pill(deviceStatus(target),target.online ? 'ok' : '') +
+          '</span>');
+        const pathControl = '<div class="s-command-entry">' + pathField +
+          button('browse-folder','浏览…','','aria-label="' + (sending ? '浏览设备目标目录' : '浏览设备文件或目录') +
+            '" aria-haspopup="dialog" aria-controls="s-modal"' + (target.online ? '' : ' disabled')) + '</div>';
+        const location = '<div class="s-transfer-path">' + pathControl + '<div class="s-transfer-device s-row">' + pill(deviceStatus(target),target.online ? 'ok' : '') +
           '<span class="s-meta s-safe-wrap">' + esc(target.name + ' · ' + target.link) + '</span></div></div>';
         const sendRows = queue.map((file,index) => '<tr><td><div class="s-transfer-name"><span class="s-file-glyph">' +
           icon(/\.(png|jpe?g|webp)$/i.test(file.name) ? 'image' : 'file-text','▤') + '</span><strong>' + esc(file.name) +
@@ -1405,6 +1486,12 @@
             catch { area.focus(); area.select(); notify('已选中报告内容，可手动复制。'); }
           },
           'pick-files': () => main.querySelector('[data-field="file-picker"]').click(),
+          'browse-folder': browseFolder,
+          'view-folder': () => showFolder(data.path),
+          'accept-folder': () => {
+            state[state.filesView === 'receive' ? 'remote' : 'folder'] = modal.querySelector('input[name="s-picker-path"]:checked').value;
+            modal.close();
+          },
           'sample-file': () => queueFiles([{ name: 'sample-session.log', size: 18432 }]),
           'clear-files': () => { state.files = []; },
           'remove-file': () => state.files.splice(Number(data.index),1),
@@ -1481,7 +1568,7 @@
         if (!actions[data.action]) return;
         if (data.action === 'uninstall') modal.dataset.package = data.package;
         actions[data.action]();
-        const updatesOwnView = ['scan','capture','jump','copy-report','device-picker','connect','close-modal','device-info','pick-files','sample-file','uninstall','run-command','accept-command','accept-connect','fullscreen','exit-fullscreen'];
+        const updatesOwnView = ['scan','capture','jump','copy-report','device-picker','connect','close-modal','device-info','pick-files','browse-folder','view-folder','sample-file','uninstall','run-command','accept-command','accept-connect','fullscreen','exit-fullscreen'];
         if (!updatesOwnView.includes(data.action)) render();
         if (data.action === 'screen-app') mirrorScreen().querySelector('[data-field="deviceSearch"]').focus({ preventScroll: true });
         if (['go-tasks','task-open','metric'].includes(data.action)) storeView();
@@ -1548,8 +1635,15 @@
         if (key === 'command') main.querySelector('[data-ready="command"]').disabled = !device().online || !state.command.trim();
       });
 
+      modal.addEventListener('dblclick',(event) => {
+        const row = event.target.closest('.s-path-row label')?.parentElement;
+        const open = row?.querySelector('[data-action="view-folder"]');
+        if (open) showFolder(open.dataset.path);
+      });
+
       root.addEventListener('change',(event) => {
         const element = event.target;
+        if (element.name === 's-picker-path') { updatePickLabel(element.value); return; }
         const key = element.dataset.field;
         if (key === 'glassAmount') { storeView(); return; }
         if (key === 'file-picker') { queueFiles(element.files); return; }

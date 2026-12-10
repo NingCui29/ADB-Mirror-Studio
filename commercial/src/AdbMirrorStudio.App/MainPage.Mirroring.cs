@@ -63,15 +63,15 @@ public sealed partial class MainPage
         var source = session?.Source;
         if (MirrorVideo.Source != source) MirrorVideo.Source = source;
         MirrorVideo.Visibility = source is null ? Visibility.Collapsed : Visibility.Visible;
-        bool ready = shown?.Ready == true && source is not null;
-        bool interactive = ready && shown is { ReadOnly: false };
-        bool inputEnabled = interactive && !_switchingMirrorControl;
+        bool hasFrame = shown?.Source is not null;
+        bool interactive = hasFrame && shown is { ReadOnly: false };
+        bool inputEnabled = interactive && shown?.Ready == true && !_switchingMirrorControl;
         if (!inputEnabled || (_pointerMirror is not null && _pointerMirror.Size != _gestureSize)) ReleaseMirrorInput();
-        if (!ready && _mirrorFullscreen) SetMirrorFullscreen(false);
-        MirrorEmpty.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+        if (!hasFrame && _mirrorFullscreen) SetMirrorFullscreen(false);
+        MirrorEmpty.Visibility = hasFrame ? Visibility.Collapsed : Visibility.Visible;
         MirrorInput.Visibility = inputEnabled ? Visibility.Visible : Visibility.Collapsed;
         MirrorInput.IsTabStop = inputEnabled;
-        EmbeddedMirrorTools.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        EmbeddedMirrorTools.Visibility = hasFrame ? Visibility.Visible : Visibility.Collapsed;
         AndroidMirrorTools.Visibility = interactive ? Visibility.Visible : Visibility.Collapsed;
         bool online = ViewModel?.IsSelectedDeviceOnline == true;
         bool connecting = session is { Ended: false };
@@ -92,11 +92,11 @@ public sealed partial class MainPage
         MirrorRecordIcon.Glyph = recording ? "\uE71A" : "\uE7C8";
         MirrorRecordLabel.Text = recording ? "结束录屏" : "开始录屏";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MirrorRecordButton, MirrorRecordLabel.Text);
-        MirrorStatus.Text = ready && !interactive
+        MirrorStatus.Text = hasFrame && !interactive
             ? recording ? "只读 · 录制中" : "只读"
-            : recording ? "录制中" : ready ? "镜像中" : connecting ? "正在连接" : online ? "待启动" : unavailable.Item1;
+            : recording ? "录制中" : hasFrame ? "镜像中" : connecting ? "正在连接" : online ? "待启动" : unavailable.Item1;
         var styles = Microsoft.UI.Xaml.Application.Current.Resources;
-        MirrorStatusBadge.Style = (Style)styles[recording ? "StudioRecordingBadgeStyle" : ready ? "StudioOnlineBadgeStyle" : "StudioStatusBadgeStyle"];
+        MirrorStatusBadge.Style = (Style)styles[recording ? "StudioRecordingBadgeStyle" : hasFrame ? "StudioOnlineBadgeStyle" : "StudioStatusBadgeStyle"];
         MirrorStatus.Style = (Style)styles[recording ? "StudioRecordingTextStyle" : "StudioBadgeTextStyle"];
         MirrorRecordButton.Style = (Style)styles[recording ? "StudioStopRecordStyle" : "MaterialOutlinedButtonStyle"];
         MirrorEmptyText.Text = !online && !connecting ? unavailable.Item2
@@ -111,7 +111,7 @@ public sealed partial class MainPage
         var hint = session is { Ready: true, UsesUhid: true }
             ? _uhidMouse is null ? "UHID · 点击画面捕获鼠标" : "UHID · Esc 释放鼠标"
             : null;
-        var detail = session?.Notice ?? (session is { Ready: true }
+        var detail = session?.Notice ?? (session is { Source: not null }
             ? $"{session.Size.Width} × {session.Size.Height}" : null);
         MirrorFrameInfo.Text = string.Join(" · ", new[] { hint ?? session?.ControlNotice, ViewModel?.SelectedDeviceShortLabel, detail }
             .Where(value => !string.IsNullOrWhiteSpace(value)));

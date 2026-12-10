@@ -13,15 +13,16 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
     private Task? _audioTask;
     private bool _audioSelected;
     private VideoPlayback? _video;
+    private VideoPlayback? _presentedVideo;
     private MirrorRecording? _recording;
     private byte[]? _configuration;
     private Task? _run;
     private bool _stopping;
 
     public string Serial { get; } = serial;
-    public (int Width, int Height) Size => _video is { } video ? (video.Width, video.Height) : default;
-    public SoftwareBitmapSource? Source => Ready ? _video?.Source : null;
-    public bool Ready { get; private set; }
+    public (int Width, int Height) Size => _presentedVideo is { } video ? (video.Width, video.Height) : default;
+    public SoftwareBitmapSource? Source => _presentedVideo?.Source;
+    public bool Ready => _video is not null && _video == _presentedVideo;
     public bool ReadOnly { get; private set; }
     public bool UsesUhid => _connection?.UsesUhid == true;
     public bool Ended { get; private set; }
@@ -67,7 +68,7 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
                         FinishRecording("画面方向已改变，已保存本次录像。");
                     }
                     _configuration = null;
-                    Ready = false;
+                    // Keep the last presented frame visible while the new decoder waits for its first frame.
                     _video = new VideoPlayback(packet.Width, packet.Height);
                     current?.Dispose();
                     Changed?.Invoke(this);
@@ -83,7 +84,7 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
                 var sample = packet.IsKeyFrame && _configuration is { } prefix ? Join(prefix, data) : data;
                 if (await video.PushAsync(sample, packet.Timestamp, packet.IsKeyFrame, token) && !Ready)
                 {
-                    Ready = true;
+                    _presentedVideo = video;
                     Changed?.Invoke(this);
                 }
             }
@@ -95,11 +96,11 @@ internal sealed class EmbeddedMirrorPlayback(string serial)
         }
         finally
         {
-            Ready = false;
             Ended = true;
-            FinishRecording();
             var video = _video;
             _video = null;
+            _presentedVideo = null;
+            FinishRecording();
             Changed?.Invoke(this);
             video?.Dispose();
             if (_connection is { } connection)
