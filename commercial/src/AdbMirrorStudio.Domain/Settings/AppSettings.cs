@@ -21,6 +21,7 @@ public sealed record AppSettings(
     public string[] RememberedEndpoints { get; init; } = [];
     // Older releases did not record a target. Never guess which device owns those commands.
     public Dictionary<string, string[]>? ShellHistoryByDevice { get; init; }
+    public Dictionary<string, Dictionary<string, int>>? ShellPresetUsageByDevice { get; init; }
     public string[] ShellCommandHistory
     {
         get => _shellCommandHistory;

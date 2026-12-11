@@ -18,12 +18,11 @@ public sealed partial class AdbService
                 }
               }
               END { print (top == "" ? fallback : top) }')
-            [ -n "$activity" ] || exit 0
-            package=${activity%%/*}
-            case "$package" in ''|*[!A-Za-z0-9_.]*) exit 0 ;; esac
             printf 'FOREGROUND=%s\n' "$activity"
-            dumpsys -t 2 gfxinfo "$package" framestats | awk '
-              /^[[:space:]]*(\*\* Graphics info for pid |Window:|Stats since:|Total frames rendered:)/ { print }
+            printf 'SF_PID=%s\n' "$(pidof surfaceflinger 2>/dev/null)"
+            dumpsys -t 2 SurfaceFlinger | awk '
+              /^[[:space:]]*\+ DisplayDevice\{/ { print; next }
+              /[[:space:]]flips=/ { for (i=1; i<=NF; i++) if ($i ~ /^flips=/) print $i }
               /DUMP TIMEOUT/ { print "FPS_DUMP_TIMEOUT" }'
             """;
         var result = await ExecuteAsync(["-s", serial.Trim(), "shell", command], TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
@@ -39,8 +38,7 @@ public sealed partial class AdbService
     {
         string? package = null, activity = null;
         int? pid = null;
-        long? start = null;
-        var matchingWindow = false;
+        ulong? primaryId = null;
         foreach (var line in output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             if (line.StartsWith("FOREGROUND=", StringComparison.Ordinal))
@@ -53,27 +51,21 @@ public sealed partial class AdbService
                     activity = ExpandActivity(component);
                 }
             }
-            else if (line.StartsWith("** Graphics info for pid ", StringComparison.Ordinal))
+            else if (line.StartsWith("SF_PID=", StringComparison.Ordinal))
             {
-                matchingWindow = false;
-                pid = int.TryParse(line[25..].Split(' ', 2)[0], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+                pid = int.TryParse(line.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
             }
-            else if (line.StartsWith("Window:", StringComparison.Ordinal))
+            else if (line.StartsWith("+ DisplayDevice{", StringComparison.Ordinal))
             {
-                matchingWindow = activity is not null && ExpandActivity(line[7..].Trim()) == activity;
-                start = null;
+                // A mirror can have its own flips counter. Require the primary flag on this display.
+                var fields = line["+ DisplayDevice{".Length..].TrimEnd('}').Split(',', 4, StringSplitOptions.TrimEntries);
+                primaryId = fields is [_, not "virtual", "primary", ..]
+                    && ulong.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
             }
-            else if (matchingWindow && line.StartsWith("Stats since:", StringComparison.Ordinal))
+            else if (primaryId is not null && line.StartsWith("flips=", StringComparison.Ordinal)
+                && long.TryParse(line.AsSpan(6), NumberStyles.None, CultureInfo.InvariantCulture, out var total))
             {
-                var value = line[12..].Trim();
-                start = value.EndsWith("ns", StringComparison.Ordinal)
-                    && long.TryParse(value.AsSpan(0, value.Length - 2), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
-                    ? parsed : null;
-            }
-            else if (matchingWindow && pid is not null && start is not null && line.StartsWith("Total frames rendered:", StringComparison.Ordinal)
-                && long.TryParse(line[22..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var total))
-            {
-                return new(package, activity, pid, start, total);
+                return new(package, activity, pid, primaryId, total);
             }
         }
         return new(package, activity, null, null, null);

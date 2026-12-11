@@ -120,7 +120,7 @@
   </Page.Resources>
   <Grid x:Name="WorkbenchShell" SizeChanged="WorkbenchShell_SizeChanged">
     <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup>
+      <VisualStateGroup x:Name="WorkspaceLayoutStates">
         <VisualState x:Name="WideWorkspace">
           <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="846" /></VisualState.StateTriggers>
         </VisualState>
@@ -129,10 +129,8 @@
             <AdaptiveTrigger MinWindowWidth="716" />
           </VisualState.StateTriggers>
           <VisualState.Setters>
-            <Setter Target="WorkspaceRailColumn.Width" Value="154" />
             <Setter Target="DeviceRail.Padding" Value="8,16,8,13" />
             <Setter Target="PageViews.Margin" Value="13,20,13,0" />
-            <Setter Target="DeviceRailHeader.Margin" Value="0,0,0,10" />
           </VisualState.Setters>
         </VisualState>
         <VisualState x:Name="CompactWorkspace">
@@ -147,6 +145,7 @@
             <Setter Target="DeviceRail.BorderThickness" Value="0,0,0,1" />
             <Setter Target="RailIcon0.Visibility" Value="Collapsed" />
             <Setter Target="RailIcon1.Visibility" Value="Collapsed" />
+            <Setter Target="UiTestRailIcon.Visibility" Value="Collapsed" />
             <Setter Target="RailIcon2.Visibility" Value="Collapsed" />
             <Setter Target="RailIcon3.Visibility" Value="Collapsed" />
             <Setter Target="RailIcon4.Visibility" Value="Collapsed" />
@@ -247,7 +246,7 @@
       </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition x:Name="WorkspaceRailColumn" Width="194" />
+      <ColumnDefinition x:Name="WorkspaceRailColumn" Width="64" />
       <ColumnDefinition x:Name="WorkspaceContentColumn" Width="*" />
     </Grid.ColumnDefinitions>
     <Grid.RowDefinitions>
@@ -267,21 +266,21 @@
           <RowDefinition x:Name="RailNavigationRow" Height="*" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid x:Name="DeviceRailHeader" Margin="8,0,4,10">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <StackPanel Spacing="3" VerticalAlignment="Center">
-            <TextBlock Text="{Binding DeviceCountLabel}" FontSize="12" Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" />
+        <StackPanel x:Name="DeviceRailHeader" Margin="0,0,0,10" Spacing="4">
+          <StackPanel x:Name="RailCommands" HorizontalAlignment="Center" Spacing="4">
+            <Button x:Name="RailToggleButton" Click="RailToggle_Click" Style="{StaticResource MaterialIconButtonStyle}"
+                    AutomationProperties.Name="展开导航栏" ToolTipService.ToolTip="展开导航栏">
+              <FontIcon x:Name="RailToggleIcon" Glyph="&#xE700;" FontSize="16" />
+            </Button>
+            <Button x:Name="RefreshDevicesButton" Click="Refresh_Click" IsEnabled="{Binding IsIdle}" Style="{StaticResource MaterialIconButtonStyle}" ToolTipService.ToolTip="刷新设备" AutomationProperties.Name="刷新设备">
+              <FontIcon Glyph="" FontSize="16" />
+            </Button>
+            <Button x:Name="AddDeviceIconButton" Click="OpenAddDevice_Click" Style="{StaticResource MaterialIconButtonStyle}"
+                    ToolTipService.ToolTip="添加设备" AutomationProperties.Name="添加设备"><FontIcon Glyph="&#xE710;" FontSize="13" /></Button>
           </StackPanel>
-          <Button x:Name="RefreshDevicesButton" Grid.Column="1" Click="Refresh_Click" IsEnabled="{Binding IsIdle}" Style="{StaticResource MaterialIconButtonStyle}" ToolTipService.ToolTip="刷新设备" AutomationProperties.Name="刷新设备">
-            <FontIcon Glyph="" FontSize="16" />
-          </Button>
-          <Button x:Name="AddDeviceIconButton" Grid.Column="2" Click="OpenAddDevice_Click" Style="{StaticResource MaterialIconButtonStyle}"
-                  ToolTipService.ToolTip="添加设备" AutomationProperties.Name="添加设备"><FontIcon Glyph="&#xE710;" FontSize="13" /></Button>
-        </Grid>
+          <TextBlock x:Name="RailDeviceCount" Text="{Binding DeviceCountLabel}" FontSize="12" HorizontalAlignment="Center"
+                     Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" />
+        </StackPanel>
         <ListView x:Name="Navigation" Grid.Row="3" SelectionMode="Single" SelectedIndex="0" SelectionChanged="Navigation_SelectionChanged" ItemsPanel="{StaticResource RailVerticalPanel}" ItemContainerStyle="{StaticResource MaterialRailNavigationItemStyle}" Background="Transparent" VerticalAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="设备功能" ScrollViewer.HorizontalScrollMode="Disabled">
           <ListViewItem x:Name="WorkspaceNavigationItem" Tag="screen" AutomationProperties.Name="屏幕镜像">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -293,6 +292,12 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon x:Name="RailIcon1" Glyph="&#xE9D9;" FontSize="16" />
               <TextBlock Text="性能检测" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+          </ListViewItem>
+          <ListViewItem x:Name="UiTestNavigationItem" Tag="ui-test" AutomationProperties.Name="界面测试">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon x:Name="UiTestRailIcon" Glyph="&#xE9D5;" FontSize="16" />
+              <TextBlock Text="界面测试" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
           </ListViewItem>
           <ListViewItem x:Name="FilesNavigationItem" Tag="files" AutomationProperties.Name="文件管理">
@@ -316,15 +321,14 @@
         </ListView>
         <ListView x:Name="FooterNavigation" Grid.Row="4" BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0" SelectionMode="Single" SelectionChanged="Navigation_SelectionChanged" ItemsPanel="{StaticResource RailVerticalPanel}" ItemContainerStyle="{StaticResource MaterialRailNavigationItemStyle}" Background="Transparent" Margin="0,20,0,0" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="全局功能" ScrollViewer.HorizontalScrollMode="Disabled">
           <ListViewItem x:Name="TasksNavigationItem" Tag="tasks" AutomationProperties.Name="任务中心">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <Grid ColumnDefinitions="Auto,Auto,Auto">
               <FontIcon x:Name="RailIcon5" Glyph="" FontSize="16" />
-              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Text="任务中心" FontSize="13" VerticalAlignment="Center" />
-                <Border Visibility="{Binding HasActiveTasks, Converter={StaticResource BooleanVisibility}}" Background="{ThemeResource SkyPrimaryBrush}" CornerRadius="9" Padding="6,1" MinWidth="18" Height="18" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding ActiveTaskCountLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource SkyOnPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-              </StackPanel>
-            </StackPanel>
+              <TextBlock x:Name="RailTaskLabel" Grid.Column="1" Text="任务中心" FontSize="13" VerticalAlignment="Center" />
+              <Border x:Name="ActiveTaskBadge" Grid.Column="2" Visibility="{Binding HasActiveTasks, Converter={StaticResource BooleanVisibility}}"
+                      Background="{ThemeResource SkyPrimaryBrush}" CornerRadius="9" Padding="4,1" MinWidth="16" Height="16" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ActiveTaskCountLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource SkyOnPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </Grid>
           </ListViewItem>
           <ListViewItem x:Name="SettingsNavigationItem" Tag="settings" AutomationProperties.Name="设置">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -371,13 +375,16 @@
               </StackPanel>
             </Flyout>
           </Button.ContextFlyout>
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-            <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{Binding HeaderDevice.StateIndicatorBrush}" Visibility="{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}}" />
-            <StackPanel Grid.Column="1" Spacing="2">
-              <TextBlock Text="{Binding SelectedDeviceShortLabel}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding SelectedDeviceContext}" FontSize="11" Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="12" />
+          <Grid>
+            <FontIcon x:Name="RailDeviceIcon" Glyph="&#xE8EA;" FontSize="16" />
+            <Grid x:Name="RailDeviceDetails" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+              <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{Binding HeaderDevice.StateIndicatorBrush}" Visibility="{Binding HasSelectedDevice, Converter={StaticResource BooleanVisibility}}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Text="{Binding SelectedDeviceShortLabel}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding SelectedDeviceContext}" FontSize="11" Foreground="{ThemeResource SkyOnSurfaceVariantBrush}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="12" />
+            </Grid>
           </Grid>
 
         </Button>
@@ -413,12 +420,6 @@
             <Button x:Name="WorkspaceDeviceDetails" Content="设备详情" Click="DeviceDetails_Click" IsEnabled="{Binding CanUseSelectedDevice}"
                     Style="{StaticResource MaterialTonalButtonStyle}" />
             <Button x:Name="WorkspaceTransferHistory" Content="传输记录" Click="OpenTasks_Click" Style="{StaticResource MaterialTextButtonStyle}" Visibility="Collapsed" />
-            <Border x:Name="WorkspaceAppsTabs" Style="{StaticResource StudioSegmentGroupStyle}" Visibility="Collapsed">
-              <StackPanel Orientation="Horizontal" Spacing="3">
-                <Button x:Name="AppsListTab" Content="应用列表" Click="ShowAppList_Click" Style="{StaticResource StudioSelectedSegmentStyle}" />
-                <Button x:Name="AppsQaTab" Content="界面测试" Click="ShowAppQa_Click" Style="{StaticResource StudioSegmentStyle}" />
-              </StackPanel>
-            </Border>
           </StackPanel>
         </Grid>
         <Grid x:Name="StandardWorkspaceContent" Grid.Row="1">
@@ -435,6 +436,11 @@
                    Title="{Binding SelectedDeviceWarningTitle}"
                    Message="{Binding SelectedDeviceWarningMessage}"
                    Margin="0,0,0,16" />
+          <ScrollViewer Grid.Row="1" x:Name="UiTestScrollViewer" SizeChanged="UiTestScrollViewer_SizeChanged"
+                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                        HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Visibility="Collapsed" Padding="0,0,0,24">
+            <local:AndroidQaPanel x:Name="UiTestWorkspace" />
+          </ScrollViewer>
           <ScrollViewer Grid.Row="1" x:Name="FilesScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Visibility="Collapsed" Padding="0,0,0,24">
             <Border x:Name="FileTransferSheet" Style="{StaticResource SurfaceCardStyle}" Padding="0" VerticalAlignment="Top">
               <Grid x:Name="FilesCards" RowDefinitions="Auto,Auto,Auto">
@@ -464,8 +470,10 @@
                     <TextBlock x:Name="TransferPathLabel" Text="设备目标目录" VerticalAlignment="Center" />
                     <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBox x:Name="SendDirectoryBox" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
+                             VerticalContentAlignment="Center" Padding="12,11,12,5"
                              Text="{Binding RemoteSendDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                       <TextBox x:Name="ReceivePathBox" AutomationProperties.LabeledBy="{Binding ElementName=TransferPathLabel}" FontFamily="Consolas" MaxLength="1024"
+                             VerticalContentAlignment="Center" Padding="12,11,12,5"
                              Text="{Binding RemoteFilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              PlaceholderText="/sdcard/Download/demo.log" Visibility="Collapsed" />
                       <Button x:Name="BrowseDevicePath" Grid.Column="1" Content="浏览…" Click="BrowseDevicePath_Click"
@@ -579,7 +587,6 @@
             </Border>
           </ScrollViewer>
           <ScrollViewer Grid.Row="1" x:Name="AppsScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Visibility="Collapsed" Padding="0,0,0,24">
-            <Grid>
               <Border x:Name="AppsListSheet" Style="{StaticResource SurfaceCardStyle}" VerticalAlignment="Top">
                 <StackPanel Spacing="12">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -639,8 +646,6 @@
                   </Expander>
                 </StackPanel>
               </Border>
-              <local:AndroidQaPanel x:Name="AppsQaSheet" Visibility="Collapsed" />
-            </Grid>
           </ScrollViewer>
           <ScrollViewer Grid.Row="1" x:Name="TerminalScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Visibility="Collapsed" Padding="0,0,0,24">
             <Border x:Name="TerminalSheet" Style="{StaticResource SurfaceCardStyle}" VerticalAlignment="Top">
@@ -655,28 +660,16 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <ComboBox x:Name="ShellPresetSelector" Header="常用命令" AutomationProperties.Name="常用命令"
                             PlaceholderText="选择命令" HorizontalAlignment="Stretch" SelectionChangedTrigger="Committed"
+                            ItemsSource="{Binding ShellPresets}" MaxDropDownHeight="400"
                             SelectionChanged="ShellCommandOption_SelectionChanged">
-                    <ComboBoxItem Tag="getprop ro.build.version.release" AutomationProperties.Name="Android 版本"
-                                  AutomationProperties.HelpText="查看设备当前的 Android 版本号。">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="Android 版本" FontWeight="SemiBold" />
-                        <TextBlock Text="查看设备当前的 Android 版本号。" Style="{StaticResource MaterialCaptionStyle}" />
-                      </StackPanel>
-                    </ComboBoxItem>
-                    <ComboBoxItem Tag="df -h /data" AutomationProperties.Name="存储空间"
-                                  AutomationProperties.HelpText="查看数据分区的总容量、已用和剩余空间。">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="存储空间" FontWeight="SemiBold" />
-                        <TextBlock Text="查看数据分区的总容量、已用和剩余空间。" Style="{StaticResource MaterialCaptionStyle}" />
-                      </StackPanel>
-                    </ComboBoxItem>
-                    <ComboBoxItem Tag="dumpsys activity top" AutomationProperties.Name="前台应用"
-                                  AutomationProperties.HelpText="查看前台任务的 Activity 与运行信息。">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="前台应用" FontWeight="SemiBold" />
-                        <TextBlock Text="查看前台任务的 Activity 与运行信息。" Style="{StaticResource MaterialCaptionStyle}" />
-                      </StackPanel>
-                    </ComboBoxItem>
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Spacing="2" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Description}">
+                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding Description}" Style="{StaticResource MaterialCaptionStyle}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
                   </ComboBox>
                   <ComboBox x:Name="ShellHistorySelector" Grid.Column="1" Header="命令历史" AutomationProperties.Name="命令历史"
                             PlaceholderText="选择记录" MinWidth="160" MaxWidth="320" Margin="8,0,0,0" SelectionChangedTrigger="Committed"

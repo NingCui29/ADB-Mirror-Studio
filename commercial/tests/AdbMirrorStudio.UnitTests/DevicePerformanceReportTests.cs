@@ -9,26 +9,26 @@ namespace AdbMirrorStudio.UnitTests;
 public sealed class DevicePerformanceReportTests
 {
     [Fact]
-    public void FrameCounterUsesOnlyTheExactForegroundWindow()
+    public void FrameCounterUsesOnlyThePrimaryDisplayEvenWhenMirroring()
     {
         const string output = """
             FOREGROUND=com.example/.MainActivity
-            ** Graphics info for pid 135 [com.example] **
-            Stats since: 100ns
-            Total frames rendered: 500
-            Window: FloatingPopup
-            Stats since: 100ns
-            Total frames rendered: 300
-            Window: com.example/com.example.MainActivity
-            Stats since: 200ns
-            Total frames rendered: 80
+            SF_PID=135
+            + DisplayDevice{11529215047824276049, virtual, "scrcpy"}
+            flips=500
+            + DisplayDevice{0, internal, primary, "Internal display"}
+            flips=80
+            + DisplayDevice{1, external, "External display"}
+            flips=300
             """;
         var counter = AdbService.ParsePerformanceFrameCounter(output);
 
-        Assert.Equal(new PerformanceFrameCounter("com.example", "com.example/com.example.MainActivity", 135, 200, 80), counter);
-        var unsupported = AdbService.ParsePerformanceFrameCounter(output.Replace("Window: com.example/com.example.MainActivity", "Window: OtherWindow"));
+        Assert.Equal(new PerformanceFrameCounter("com.example", "com.example/com.example.MainActivity", 135, 0, 80), counter);
+        var unsupported = AdbService.ParsePerformanceFrameCounter(output.Replace("flips=80", "flips=unknown"));
         Assert.Equal("com.example", unsupported.Package);
         Assert.Null(unsupported.TotalFrames);
+        Assert.Null(AdbService.ParsePerformanceFrameCounter(output.Replace(", primary", "")).TotalFrames);
+        Assert.Equal(0L, AdbService.ParsePerformanceFrameCounter("+ DisplayDevice{0, internal, primary}\nflips=0").TotalFrames);
     }
 
     [Fact]
@@ -142,6 +142,13 @@ public sealed class DevicePerformanceReportTests
         Assert.Equal(20, stats.Average);
         Assert.Same(valid, stats.Minimum);
         Assert.Same(valid, stats.Maximum);
+
+        var idle = valid with { Fps = 0, NewFrames = 0, FrameIntervalSeconds = 3 };
+        var display = PerformanceStatistics.Calculate([valid, idle, idle with { NewFrames = 1 }], PerformanceMetric.Fps);
+        Assert.Equal(2, display.Count);
+        Assert.Equal(8, display.Average);
+        Assert.Same(idle, display.Minimum);
+        Assert.False(idle.HasValidFps(allowZero: false));
     }
 
     [Fact]
@@ -190,6 +197,9 @@ public sealed class DevicePerformanceReportTests
             var loaded = Assert.Single(await store.LoadAsync(CancellationToken.None));
 
             Assert.Equal(healthy.Id, loaded.Id);
+            Assert.False(loaded.UsesDisplayFps);
+            Assert.Contains("gfxinfo", PerformanceReportExport.Csv(loaded));
+            Assert.Contains("FPS · com.example", PerformanceReportExport.Markdown(loaded));
             Assert.Equal(3, store.SkippedReportCount);
             Assert.Equal(4, directory.EnumerateFiles("*.json").Count());
         }
@@ -197,7 +207,7 @@ public sealed class DevicePerformanceReportTests
     }
 
     [Fact]
-    public async Task DetectionKeepsActualSamplesOnStopAndStartsNewFpsSegmentWhenForegroundChanges()
+    public async Task DetectionKeepsMainDisplayFpsAcrossForegroundChangesAndCountsIdleTime()
     {
         var adb = new AdbService(new PerformanceRunner(), Environment.ProcessPath!);
         var detector = new DevicePerformanceDetector(adb, TimeProvider.System);
@@ -216,15 +226,20 @@ public sealed class DevicePerformanceReportTests
         Assert.Equal(60, report.Samples[1].Memory);
         Assert.Null(report.Samples[0].Fps);
         Assert.Equal(100L, report.Samples[1].NewFrames);
-        Assert.Null(report.Samples[2].Fps);
-        Assert.Contains("切换", report.Samples[2].MissingReason(PerformanceMetric.Fps));
+        Assert.Equal("com.example.second", report.Samples[2].Package);
+        Assert.Equal(0, report.Samples[2].Fps);
+        Assert.Equal(0L, report.Samples[2].NewFrames);
+        Assert.DoesNotContain(report.Samples[2].Gaps, gap => gap.Metric == PerformanceMetric.Fps);
         Assert.Equal(60L, report.Samples[3].NewFrames);
-        Assert.Equal(2, report.FrameSegments().Count());
+        Assert.Single(report.Samples.Select(sample => sample.FrameSegment).Distinct());
+        Assert.Empty(report.ForegroundFrameSegments());
 
         var csv = PerformanceReportExport.Csv(report);
         Assert.Contains("'=" + "复测", csv);
         Assert.Equal(5, csv.Split(Environment.NewLine).Length);
-        Assert.Contains("FPS · com.example.second", PerformanceReportExport.Markdown(report));
+        Assert.Contains("SurfaceFlinger", csv);
+        Assert.Contains("FPS · 主屏", PerformanceReportExport.Markdown(report));
+        Assert.DoesNotContain("FPS · com.example", PerformanceReportExport.Markdown(report));
 
         var directory = Directory.CreateTempSubdirectory("adb-performance-tests-");
         try
@@ -233,6 +248,7 @@ public sealed class DevicePerformanceReportTests
             await store.SaveAsync(report, CancellationToken.None);
             var loaded = Assert.Single(await store.LoadAsync(CancellationToken.None));
             Assert.Equal(report.Id, loaded.Id);
+            Assert.True(loaded.UsesDisplayFps);
             Assert.Equal(report.Samples.Select(sample => sample.Fps), loaded.Samples.Select(sample => sample.Fps));
         }
         finally { directory.Delete(recursive: true); }
@@ -282,8 +298,8 @@ public sealed class DevicePerformanceReportTests
         private static string FrameOutput(int index)
         {
             var package = index < 3 ? "com.example.first" : "com.example.second";
-            var total = index switch { 1 => 100, 2 => 200, 3 => 10, _ => 70 };
-            return $"FOREGROUND={package}/.Main\n** Graphics info for pid 100 [{package}] **\nWindow: {package}/{package}.Main\nStats since: 200ns\nTotal frames rendered: {total}\n";
+            var total = index switch { 1 => 100, 2 or 3 => 200, _ => 260 };
+            return $"FOREGROUND={package}/.Main\nSF_PID=100\n+ DisplayDevice{{0, internal, primary}}\nflips={total}\n";
         }
 
         private static string ResourceOutput(int index) =>

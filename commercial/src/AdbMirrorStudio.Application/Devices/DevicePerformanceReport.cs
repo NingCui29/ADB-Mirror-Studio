@@ -7,7 +7,6 @@ public enum PerformanceMetric { Cpu, Gpu, Ddr, Memory, Fps }
 
 public static class PerformanceMetrics
 {
-    public const string FpsSource = "dumpsys gfxinfo framestats · 前台窗口 Total frames rendered";
     public static IReadOnlyList<PerformanceMetric> All { get; } = Enum.GetValues<PerformanceMetric>();
 
     public static string Label(this PerformanceMetric metric) => metric switch
@@ -34,7 +33,7 @@ public static class PerformanceMetrics
 }
 
 public sealed record PerformancePlatform(string AndroidVersion, string ApiLevel);
-public sealed record PerformanceFrameCounter(string? Package, string? Activity, int? ProcessId, long? CounterStart, long? TotalFrames);
+public sealed record PerformanceFrameCounter(string? Package, string? Activity, int? ProcessId, ulong? DisplayId, long? TotalFrames);
 public sealed record PerformanceGap(PerformanceMetric? Metric, string Reason)
 {
     public string Scope => Metric?.Label() ?? "整机资源";
@@ -55,8 +54,9 @@ public sealed record PerformanceSample(
         _ => throw new ArgumentOutOfRangeException(nameof(metric))
     };
 
-    public bool HasValidFps() => Fps is { } fps && double.IsFinite(fps) && fps > 0
-        && NewFrames is > 0 && FrameIntervalSeconds is { } interval && double.IsFinite(interval) && interval > 0;
+    public bool HasValidFps(bool allowZero = true) => Fps is { } fps && double.IsFinite(fps)
+        && (fps > 0 && NewFrames is > 0 || allowZero && fps == 0 && NewFrames == 0)
+        && FrameIntervalSeconds is { } interval && double.IsFinite(interval) && interval > 0;
 
     public string MissingReason(PerformanceMetric metric) => Gaps.FirstOrDefault(gap => gap.Metric == metric)?.Reason
         ?? (metric != PerformanceMetric.Fps ? Gaps.FirstOrDefault(gap => gap.Metric is null)?.Reason : null)
@@ -70,7 +70,14 @@ public sealed record DevicePerformanceReport(
     DateTimeOffset EndedAt, TimeSpan PlannedDuration, TimeSpan Elapsed, string EndReason,
     IReadOnlyList<PerformanceSample> Samples)
 {
-    public IEnumerable<IGrouping<int, PerformanceSample>> FrameSegments() => Samples
+    // Reports saved before display sampling have no source flag and retain their window statistics.
+    public bool UsesDisplayFps { get; init; }
+
+    public string FpsSource() => UsesDisplayFps
+        ? "dumpsys SurfaceFlinger · 主屏画面更新率（primary flips）"
+        : "dumpsys gfxinfo framestats · 前台窗口 Total frames rendered";
+
+    public IEnumerable<IGrouping<int, PerformanceSample>> ForegroundFrameSegments() => UsesDisplayFps ? [] : Samples
         .Where(sample => sample.FrameSegment > 0 && sample.Package is not null)
         .GroupBy(sample => sample.FrameSegment);
 
@@ -78,8 +85,10 @@ public sealed record DevicePerformanceReport(
     {
         var cpu = PerformanceStatistics.Calculate(Samples, PerformanceMetric.Cpu).Maximum;
         var fps = PerformanceStatistics.Calculate(Samples, PerformanceMetric.Fps).Minimum;
-        return (cpu is null ? "CPU 无有效采样。" : $"CPU 在 {PerformanceMetrics.TimeLabel(cpu.Elapsed)} 达到 {PerformanceMetric.Cpu.Format(cpu.Cpu)}。") +
-            (fps is null ? "前台应用帧率无有效采样。" : $"最低采样帧率为 {PerformanceMetric.Fps.Format(fps.Fps)}，出现在 {PerformanceMetrics.TimeLabel(fps.Elapsed)}（{fps.Package}）。");
+        var cpuText = cpu is null ? "CPU 无有效采样。" : $"CPU 在 {PerformanceMetrics.TimeLabel(cpu.Elapsed)} 达到 {PerformanceMetric.Cpu.Format(cpu.Cpu)}。";
+        if (UsesDisplayFps)
+            return cpuText + (fps is null ? "主屏帧率无有效采样。" : $"主屏最低更新率为 {PerformanceMetric.Fps.Format(fps.Fps)}，出现在 {PerformanceMetrics.TimeLabel(fps.Elapsed)}。");
+        return cpuText + (fps is null ? "前台应用帧率无有效采样。" : $"最低采样帧率为 {PerformanceMetric.Fps.Format(fps.Fps)}，出现在 {PerformanceMetrics.TimeLabel(fps.Elapsed)}（{fps.Package}）。");
     }
 
     public string TemperatureSummary() =>

@@ -10,6 +10,21 @@ namespace AdbMirrorStudio.App;
 
 public sealed partial class AndroidQaPanel : UserControl
 {
+    // Bound both lists to the visible workspace so each can scroll independently.
+    internal void SetViewport(double width, double height)
+    {
+        var stacked = width < 720;
+        Panels.RowSpacing = stacked ? 12 : 0;
+        Panels.RowDefinitions[1].Height = new GridLength(stacked ? 1 : 0, GridUnitType.Star);
+        Grid.SetColumnSpan(Inspector, stacked ? 2 : 1);
+        Grid.SetColumnSpan(Plan, stacked ? 2 : 1);
+        Grid.SetColumn(Plan, stacked ? 0 : 1);
+        Grid.SetRow(Plan, stacked ? 1 : 0);
+        var panelHeight = Math.Max(460, stacked ? (height - Panels.RowSpacing) / 2 : height);
+        Height = stacked ? panelHeight * 2 + Panels.RowSpacing : panelHeight;
+        DraftFields.MaxHeight = panelHeight - 350;
+    }
+
     internal void SetGlassSurface(Microsoft.UI.Xaml.Media.Brush? surface)
     {
         if (surface is null)
@@ -61,6 +76,7 @@ public sealed partial class AndroidQaPanel : UserControl
     private void Model_Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.UiTestNodes)) FilterNodes();
+        if (e.PropertyName == nameof(MainViewModel.UiTestStatus)) UpdatePlanStatus();
         if (e.PropertyName is nameof(MainViewModel.CanUseSelectedDevice) or nameof(MainViewModel.IsUiTestRunning))
             UpdateAvailability();
     }
@@ -74,18 +90,22 @@ public sealed partial class AndroidQaPanel : UserControl
         var nodes = _model?.UiTestNodes ?? [];
         EmptyTree.Visibility = nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TreeContent.Visibility = nodes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        NodeCountBadge.Visibility = TreeContent.Visibility;
+        InspectButton.Content = nodes.Count == 0 ? "读取控件树" : "重新读取";
         if (_pickedSelector is not null) ValueBox.Text = string.Empty;
         _filteredNodes = nodes.Where(node =>
             node.ResourceId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             node.Text.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             node.Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             node.ClassName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        NodeCount.Text = query.Length == 0 ? nodes.Count.ToString() : $"{_filteredNodes.Count} / {nodes.Count}";
         NodeList.ItemsSource = _filteredNodes.Select(node =>
             (query.Length == 0 ? new string('　', Math.Min(node.Depth, 8)) : string.Empty) +
-            string.Join(" · ", new[] { node.ClassName.Split('.').Last(), node.Text, node.Description, node.ResourceId }
+            string.Join(" · ", new[] { node.Text, node.Description, node.ClassName.Split('.').Last(), node.ResourceId }
                 .Where(value => value.Length > 0).Distinct())).ToArray();
         UpdateAvailability();
-        NodeDetails.Text = nodes.Count == 0 ? string.Empty : _filteredNodes.Count == 0 ? "没有匹配的控件，请修改关键词或手动定位。" : $"显示 {_filteredNodes.Count} / {nodes.Count} 个控件";
+        NodeDetails.Text = nodes.Count > 0 && _filteredNodes.Count == 0
+            ? "没有匹配的控件，请修改关键词或手动定位。" : "未选择控件";
     }
 
     private void Node_Changed(object sender, SelectionChangedEventArgs e)
@@ -94,7 +114,8 @@ public sealed partial class AndroidQaPanel : UserControl
         if (_model is null || index < 0 || index >= _filteredNodes.Count) return;
         var node = _filteredNodes[index];
         var selector = UiTestSelector.ForNode(_model.UiTestNodes, node);
-        var details = $"{node.ClassName}  {node.Bounds}";
+        var name = node.Text.Length > 0 ? node.Text : node.Description;
+        var details = (name.Length > 0 ? $"已选 · {name}\n" : string.Empty) + $"{node.ClassName}  {node.Bounds}";
         if (node.ResourceId.Length > 0)
         {
             var separator = node.ResourceId.IndexOf(':');
@@ -188,6 +209,12 @@ public sealed partial class AndroidQaPanel : UserControl
 
     private void Plan_Changed(object sender, SelectionChangedEventArgs e) => UpdateAvailability();
 
+    private void UpdatePlanStatus()
+    {
+        PlanStatus.Text = _model?.UiTestStatus is { Length: > 0 } status
+            ? status : _steps.Count == 0 ? "等待添加步骤" : $"共 {_steps.Count} 步";
+    }
+
     private void UpdateAvailability()
     {
         if (CancelButton is null) return;
@@ -203,6 +230,10 @@ public sealed partial class AndroidQaPanel : UserControl
         ScrollRetry.Visibility = showSelector ? Visibility.Visible : Visibility.Collapsed;
         var error = CreateDraft().ValueError;
         AddButton.IsEnabled = error is null;
+        StepCount.Text = _steps.Count.ToString();
+        StepHint.Text = error is null ? "点击“添加步骤”加入当前操作"
+            : UsesSelector(Action) && !showSelector ? "选择控件后，在此添加操作" : "填写操作信息后即可添加步骤";
+        UpdatePlanStatus();
         ValueErrorText.Text = error ?? string.Empty;
         ValueErrorText.Visibility = error is not null && ValueBox.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Remove.IsEnabled = index >= 0;
@@ -214,6 +245,9 @@ public sealed partial class AndroidQaPanel : UserControl
         RunButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         EmptySteps.Visibility = _steps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ResultOptions.Visibility = OutputFolder.Text.Length > 0 && _steps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var hasInput = ValueBox.Visibility == Visibility.Visible;
+        Grid.SetRow(EmptySteps, hasInput ? 2 : 0);
+        Grid.SetRowSpan(EmptySteps, hasInput ? 1 : 3);
         PlanList.Visibility = StepActions.Visibility = _steps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

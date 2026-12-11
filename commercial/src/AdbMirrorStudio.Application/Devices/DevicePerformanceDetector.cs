@@ -19,7 +19,7 @@ public sealed class DevicePerformanceDetector(IAdbService adb, TimeProvider time
         var samples = new List<PerformanceSample>();
         var resources = new DevicePerformanceWindow(TimeSpan.FromSeconds(30));
         var hasCpuBaseline = false;
-        var fps = new ForegroundFpsWindow(timeProvider);
+        var fps = new DisplayFpsWindow(timeProvider);
         var versions = new Dictionary<string, Task<(string? Value, string? Error)>>(StringComparer.Ordinal);
         using var deadline = new CancellationTokenSource(duration, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
@@ -117,7 +117,10 @@ public sealed class DevicePerformanceDetector(IAdbService adb, TimeProvider time
         var completedSamples = samples.Select(sample => sample.Package is { } package && versions.TryGetValue(package, out var version)
             ? sample with { AppVersion = version.Result.Value }
             : sample).ToArray();
-        return new(Guid.NewGuid(), target, platform, startedAt, endedAt, duration, totalElapsed, endReason, completedSamples);
+        return new(Guid.NewGuid(), target, platform, startedAt, endedAt, duration, totalElapsed, endReason, completedSamples)
+        {
+            UsesDisplayFps = true
+        };
 
         async Task<(PerformanceFrameCounter? Frame, string? Error, long ObservedAt)> ReadFramesAsync()
         {
@@ -142,7 +145,7 @@ public sealed class DevicePerformanceDetector(IAdbService adb, TimeProvider time
     }
 }
 
-internal sealed class ForegroundFpsWindow(TimeProvider timeProvider)
+internal sealed class DisplayFpsWindow(TimeProvider timeProvider)
 {
     private PerformanceFrameCounter? _previous;
     private long _previousAt;
@@ -153,18 +156,14 @@ internal sealed class ForegroundFpsWindow(TimeProvider timeProvider)
     {
         var previous = _previous;
         var previousAt = _previousAt;
-        _previous = current?.TotalFrames is not null ? current : null;
+        _previous = error is null && current?.TotalFrames is not null ? current : null;
         _previousAt = observedAt;
         if (error is not null) return (null, error, 0, null, null);
-        if (current?.Package is null) return (null, "未识别到前台应用", 0, null, null);
-        if (current.TotalFrames is not { } total) return (null, "前台窗口未提供 UI 帧计数", 0, null, null);
+        if (current?.TotalFrames is not { } total) return (null, "无法读取主屏帧计数", 0, null, null);
         if (previous?.TotalFrames is not { } previousTotal)
-            return (null, "建立前台窗口帧计数基线", ++_segment, null, null);
-        if (current.Activity != previous.Activity || current.Package != previous.Package)
-            return (null, "前台应用或窗口切换，重新建立基线", ++_segment, null, null);
-        if (current.ProcessId != previous.ProcessId || current.CounterStart != previous.CounterStart || total < previousTotal)
-            return (null, "前台窗口计数器重置", ++_segment, null, null);
-        if (total == previousTotal) return (null, "本轮没有新增 UI 渲染帧", _segment, null, null);
+            return (null, "建立主屏帧计数基线", ++_segment, null, null);
+        if (current.ProcessId != previous.ProcessId || current.DisplayId != previous.DisplayId || total < previousTotal)
+            return (null, "主屏帧计数重置，重新建立基线", ++_segment, null, null);
         var seconds = timeProvider.GetElapsedTime(previousAt, observedAt).TotalSeconds;
         if (seconds <= 0) return (null, "采样间隔无效", _segment, null, null);
         var count = total - previousTotal;

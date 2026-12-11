@@ -25,9 +25,9 @@ public sealed class MainPageMarkupTests
         var footer = ElementNamed("FooterNavigation");
         Assert.Equal(Ui + "ListView", navigation.Name);
         Assert.Equal(Ui + "ListView", footer.Name);
-        Assert.Equal(["screen", "performance", "files", "apps", "terminal"], navigation
+        Assert.Equal(["screen", "performance", "ui-test", "files", "apps", "terminal"], navigation
             .Elements(Ui + "ListViewItem").Select(item => (string?)item.Attribute("Tag")));
-        Assert.Equal(["屏幕镜像", "性能检测", "文件管理", "应用管理", "终端"], navigation
+        Assert.Equal(["屏幕镜像", "性能检测", "界面测试", "文件管理", "应用管理", "终端"], navigation
             .Elements(Ui + "ListViewItem").Select(item => (string?)item.Attribute("AutomationProperties.Name")));
         Assert.Equal(["tasks", "settings"], footer
             .Elements(Ui + "ListViewItem").Select(item => (string?)item.Attribute("Tag")));
@@ -46,7 +46,7 @@ public sealed class MainPageMarkupTests
 
     public void DeviceWorkspaceStartsOnScreenAndKeepsPerformanceReportsAccessibleWithoutADevice()
     {
-        Assert.Equal(["FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer"],
+        Assert.Equal(["UiTestScrollViewer", "FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer"],
             ElementNamed("WorkspacePanels").Elements(Ui + "ScrollViewer").Select(panel => (string?)panel.Attribute(Xaml + "Name")));
         var screen = ElementNamed("ScreenScrollViewer");
         var performance = ElementNamed("PerformanceArea");
@@ -158,7 +158,7 @@ public sealed class MainPageMarkupTests
         Assert.Contains("_synchronizingNavigation = false;", selection, StringComparison.Ordinal);
         Assert.DoesNotContain("SelectedDeviceSerial", selection, StringComparison.Ordinal);
         Assert.DoesNotContain("DeviceList.Selected", selection, StringComparison.Ordinal);
-        foreach (var panel in new[] { "FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer", "TasksView", "SettingsView" })
+        foreach (var panel in new[] { "UiTestScrollViewer", "FilesScrollViewer", "AppsScrollViewer", "TerminalScrollViewer", "TasksView", "SettingsView" })
             Assert.Contains($"{panel}.Visibility =", selection, StringComparison.Ordinal);
 
         Assert.Contains("UpdateWorkspaceContent();", selection, StringComparison.Ordinal);
@@ -301,7 +301,22 @@ public sealed class MainPageMarkupTests
     }
 
     [Fact]
-    public void WorkspacesProvideSeparateAppViewsAndResponsivePerformanceMetrics()
+    public void UiTestingHasItsOwnWorkspaceAndNoApplicationManagementTabs()
+    {
+        Assert.Equal("ui-test", (string?)ElementNamed("UiTestNavigationItem").Attribute("Tag"));
+        AssertStateSetter("CompactWorkspace", "UiTestRailIcon.Visibility", "Collapsed");
+        var panel = Assert.Single(Markup.Descendants(), element => element.Name.LocalName == "AndroidQaPanel");
+        Assert.Equal("UiTestScrollViewer", (string?)panel.Parent?.Attribute(Xaml + "Name"));
+        Assert.Equal("Collapsed", (string?)panel.Parent?.Attribute("Visibility"));
+        Assert.DoesNotContain(Markup.Descendants(), element =>
+            (string?)element.Attribute(Xaml + "Name") is "WorkspaceAppsTabs" or "AppsListTab" or "AppsQaTab");
+        Assert.Equal("AppSearch_Changed", (string?)ElementNamed("AppSearchBox").Attribute("TextChanged"));
+        Assert.Contains(ElementNamed("AppSearchBox").Ancestors(), ancestor =>
+            (string?)ancestor.Attribute(Xaml + "Name") == "AppsScrollViewer");
+    }
+
+    [Fact]
+    public void WorkspacesProvideResponsivePerformanceMetrics()
     {
         var adaptiveWidths = Markup.Descendants(Ui + "AdaptiveTrigger")
             .Select(trigger => (string?)trigger.Attribute("MinWindowWidth"))
@@ -310,9 +325,6 @@ public sealed class MainPageMarkupTests
 
         Assert.Contains("1180", adaptiveWidths);
         Assert.Contains("620", adaptiveWidths);
-        Assert.Equal("ShowAppList_Click", (string?)ElementNamed("AppsListTab").Attribute("Click"));
-        Assert.Equal("ShowAppQa_Click", (string?)ElementNamed("AppsQaTab").Attribute("Click"));
-        Assert.Equal("AppSearch_Changed", (string?)ElementNamed("AppSearchBox").Attribute("TextChanged"));
         Assert.Equal((string?)ElementNamed("FilesSendCard").Attribute("Grid.Row"), (string?)ElementNamed("FilesReceiveCard").Attribute("Grid.Row"));
         Assert.Contains(Markup.Descendants(Ui + "Setter"), setter =>
             (string?)setter.Attribute("Target") == "MemoryMetricCard.(Grid.Column)"

@@ -16,14 +16,14 @@ public static class PerformanceReportExport
             $"- 开始：{report.StartedAt:yyyy-MM-dd HH:mm:ss zzz}",
             $"- 结束：{report.EndedAt:yyyy-MM-dd HH:mm:ss zzz} · {report.EndReason}",
             $"- 实际时长：{PerformanceMetrics.TimeLabel(report.Elapsed)} · {report.Samples.Count} 轮 · 计划间隔约 2 秒",
-            $"- FPS 来源：{PerformanceMetrics.FpsSource}，使用相邻采样的新增帧数与实际间隔。",
+            $"- FPS 来源：{report.FpsSource()}，使用相邻采样的新增帧数与实际间隔。",
             "", "## 检测总结", "", report.Summary(), report.TemperatureSummary(),
             "", "## 全程统计", "", "| 指标 | 平均 | 最低采样 | 峰值 | 有效 / 总轮次 |", "|---|---:|---:|---:|---:|"
         };
         foreach (var metric in PerformanceMetrics.All.Where(metric => metric != PerformanceMetric.Fps))
             AddRow(metric.Label(), metric, report.Samples);
-        var frames = report.FrameSegments().ToArray();
-        if (frames.Length == 0) AddRow("FPS", PerformanceMetric.Fps, report.Samples);
+        var frames = report.ForegroundFrameSegments().ToArray();
+        if (frames.Length == 0) AddRow(report.UsesDisplayFps ? "FPS · 主屏" : "FPS", PerformanceMetric.Fps, report.Samples);
         foreach (var segment in frames)
         {
             var first = segment.First();
@@ -66,7 +66,7 @@ public static class PerformanceReportExport
                 Cell(report.Target.Model), Cell(report.Target.Serial), Cell(report.Platform?.AndroidVersion), Cell(report.Platform?.ApiLevel),
                 Cell(report.Target.Scenario), Cell(report.Target.Connection), report.Target.Mirroring ? "开启" : "关闭",
                 Cell(report.StartedAt.ToString("O", CultureInfo.InvariantCulture)), Cell(report.EndedAt.ToString("O", CultureInfo.InvariantCulture)),
-                Cell(report.EndReason), Cell(PerformanceMetrics.FpsSource)
+                Cell(report.EndReason), Cell(report.FpsSource())
             ]);
             lines.Add(string.Join(',', values));
         }

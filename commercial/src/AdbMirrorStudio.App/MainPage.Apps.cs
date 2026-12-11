@@ -8,20 +8,6 @@ namespace AdbMirrorStudio.App;
 public sealed partial class MainPage
 {
     private bool _appsRefreshQueued;
-    private bool _showingAppQa;
-
-    private void ShowAppList_Click(object sender, RoutedEventArgs args) => ShowAppView(false);
-    private void ShowAppQa_Click(object sender, RoutedEventArgs args) => ShowAppView(true);
-
-    private void ShowAppView(bool qa)
-    {
-        _showingAppQa = qa;
-        AppsQaSheet.Visibility = qa ? Visibility.Visible : Visibility.Collapsed;
-        AppsListSheet.Visibility = qa ? Visibility.Collapsed : Visibility.Visible;
-        AppsListTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[qa ? "StudioSegmentStyle" : "StudioSelectedSegmentStyle"];
-        AppsQaTab.Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources[qa ? "StudioSelectedSegmentStyle" : "StudioSegmentStyle"];
-        RefreshAppRows();
-    }
 
     private void AppSearch_Changed(object sender, TextChangedEventArgs args) => RefreshAppRows();
 
@@ -43,14 +29,14 @@ public sealed partial class MainPage
         if (args.PropertyName == nameof(MainViewModel.SelectedDeviceSerial))
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (!_shutdown && _selectedSection == "apps" && !_showingAppQa && ViewModel is { CanUseSelectedDevice: true } model)
+                if (!_shutdown && _selectedSection == "apps" && ViewModel is { CanUseSelectedDevice: true } model)
                     Guard(() => model.RefreshInstalledAppsAsync(IncludeSystemApps.IsChecked == true));
             });
     }
 
     private void RefreshAppRows()
     {
-        if (_shutdown || _selectedSection != "apps" || _showingAppQa
+        if (_shutdown || _selectedSection != "apps"
             || AppSearchResults is null || ViewModel is not { } model) return;
         string query = AppSearchBox.Text.Trim();
         var matches = model.InstalledApps.Where(app => model.IsSelectedDeviceOnline

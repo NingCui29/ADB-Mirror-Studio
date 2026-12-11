@@ -54,7 +54,7 @@ public sealed class JsonPerformanceReportStore(string directory) : IPerformanceR
             if (sample is null || sample.Elapsed < previous || sample.Elapsed > report.Elapsed
                 || sample.Gaps is null || sample.Gaps.Any(gap => gap is null || string.IsNullOrWhiteSpace(gap.Reason)
                     || gap.Metric is { } metric && !Enum.IsDefined(metric))
-                || sample.Fps is not null && !sample.HasValidFps()) return false;
+                || sample.Fps is not null && !sample.HasValidFps(allowZero: report.UsesDisplayFps)) return false;
             previous = sample.Elapsed;
         }
         return true;

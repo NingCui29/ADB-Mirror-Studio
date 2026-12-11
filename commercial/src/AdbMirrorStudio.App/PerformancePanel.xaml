@@ -18,16 +18,19 @@
       <StackPanel Spacing="10">
         <Border x:Name="PerformanceSessionCard" Style="{StaticResource PerformanceSurface}">
           <Grid x:Name="TestControls" ColumnDefinitions="*,1.05*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="9" RowSpacing="0">
-            <StackPanel x:Name="SessionStatus" Grid.Row="1" Spacing="6" VerticalAlignment="Center">
+            <TextBlock x:Name="SessionStatusLabel" Text="检测状态" Margin="0,0,0,6" />
+            <Grid x:Name="SessionStatus" Grid.Row="1" MinHeight="40">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <Border Style="{StaticResource StudioStatusBadgeStyle}">
+                <Border Style="{StaticResource StudioStatusBadgeStyle}" VerticalAlignment="Center">
                   <TextBlock x:Name="LiveStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource StudioBadgeTextStyle}" />
                 </Border>
                 <TextBlock x:Name="LiveElapsed" Grid.Column="1" FontFamily="Consolas" VerticalAlignment="Center"
-                           Style="{StaticResource MaterialCaptionStyle}" AutomationProperties.LiveSetting="Off" />
+                           Style="{StaticResource MaterialCaptionStyle}" LineHeight="21" AutomationProperties.LiveSetting="Off">
+                  <Run x:Name="LiveElapsedValue" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource SkyOnSurfaceBrush}" /><Run x:Name="LiveDurationValue" />
+                </TextBlock>
               </Grid>
-              <ProgressBar x:Name="CaptureProgress" Height="4" AutomationProperties.Name="检测进度" />
-            </StackPanel>
+              <ProgressBar x:Name="CaptureProgress" Height="4" VerticalAlignment="Bottom" AutomationProperties.Name="检测进度" />
+            </Grid>
             <TextBlock x:Name="ScenarioLabel" Grid.Column="1" Text="复测场景" Margin="0,0,0,6" />
             <TextBox x:Name="ScenarioBox" Grid.Row="1" Grid.Column="1" Height="40" AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}" PlaceholderText="如：列表连续滚动" MaxLength="160" />
             <TextBlock x:Name="DurationLabel" Grid.Column="2" Text="检测时长" Margin="0,0,0,6" />
@@ -46,7 +49,7 @@
         <Border x:Name="PerformanceTrendCard" Style="{StaticResource PerformanceSurface}">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock x:Name="LiveTrendTitle" Style="{StaticResource MaterialSectionTitleStyle}" VerticalAlignment="Center" />
+              <TextBlock Text="性能趋势" Style="{StaticResource MaterialSectionTitleStyle}" VerticalAlignment="Center" />
               <Border Grid.Column="1" Style="{StaticResource StudioSegmentGroupStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="3">
                   <Button x:Name="FullRangeButton" Content="全程" Click="LiveRange_Click" Style="{StaticResource StudioSelectedSegmentStyle}" />
@@ -101,7 +104,7 @@
               <Grid x:Name="ReportFacts" ColumnDefinitions="*,*,*" ColumnSpacing="12"
                     BorderBrush="{ThemeResource SkyOutlineVariantBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                 <StackPanel Spacing="2">
-                  <TextBlock Text="平均 FPS" Style="{StaticResource MaterialCaptionStyle}" />
+                  <TextBlock x:Name="AverageFpsLabel" Text="平均 FPS" Style="{StaticResource MaterialCaptionStyle}" />
                   <TextBlock x:Name="AverageFps" FontFamily="Consolas" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
@@ -118,26 +121,9 @@
           <StackPanel Spacing="10">
             <Border x:Name="ReportTrendCard" Style="{StaticResource PerformanceSurface}" VerticalAlignment="Top">
               <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="全程趋势" Style="{StaticResource MaterialSectionTitleStyle}" VerticalAlignment="Center" />
-                  <ComboBox x:Name="ComparedMetric" Grid.Column="1" AutomationProperties.Name="对照指标"
-                            SelectionChanged="ComparedMetric_SelectionChanged" SelectedIndex="0">
-                    <ComboBoxItem Content="对照 CPU" />
-                    <ComboBoxItem Content="对照 GPU" />
-                    <ComboBoxItem Content="对照 DDR" />
-                    <ComboBoxItem Content="对照内存" />
-                  </ComboBox>
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="前台 FPS" Style="{StaticResource MaterialBodyStyle}" VerticalAlignment="Center" />
-                  <Button x:Name="LowestFpsButton" Grid.Column="1" Style="{StaticResource MaterialTextButtonStyle}" Click="InspectSample_Click" />
-                </Grid>
-                <local:PerformanceChart x:Name="ReportFpsChart" Height="110" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock x:Name="ComparedMetricTitle" Style="{StaticResource MaterialBodyStyle}" VerticalAlignment="Center" />
-                  <Button x:Name="PeakResourceButton" Grid.Column="1" Style="{StaticResource MaterialTextButtonStyle}" Click="InspectSample_Click" />
-                </Grid>
-                <local:PerformanceChart x:Name="ReportResourceChart" Height="110" />
+                <TextBlock Text="全程趋势" Style="{StaticResource MaterialSectionTitleStyle}" />
+                <Grid x:Name="ReportMetricCards" ColumnSpacing="8" RowSpacing="6" />
+                <local:PerformanceChart x:Name="ReportTrend" Height="220" />
                 <Slider x:Name="SampleSlider" Header="查看采样点" Minimum="0" StepFrequency="1" ValueChanged="SampleSlider_ValueChanged" />
                 <Border Background="{ThemeResource SkySurfaceContainerLowBrush}" CornerRadius="6" Padding="8">
                   <TextBlock x:Name="SampleInspection" Style="{StaticResource MaterialCaptionStyle}" AutomationProperties.LiveSetting="Polite" />
@@ -154,7 +140,7 @@
               <Border Style="{StaticResource PerformanceSurface}">
                 <StackPanel Spacing="4">
                   <TextBlock Text="FPS 来源" Style="{StaticResource MaterialSectionTitleStyle}" />
-                  <TextBlock Text="前台窗口 UI 渲染帧，按相邻采样新增帧数与实际间隔计算。" Style="{StaticResource MaterialBodyStyle}" />
+                  <TextBlock x:Name="FpsDescription" Style="{StaticResource MaterialBodyStyle}" />
                   <TextBlock x:Name="FpsSourceText" Style="{StaticResource MaterialCaptionStyle}" />
                   <TextBlock x:Name="FpsCoverage" Style="{StaticResource MaterialCaptionStyle}" />
                 </StackPanel>

@@ -18,9 +18,27 @@ using Microsoft.UI.Xaml.Media;
 
 namespace AdbMirrorStudio.App.ViewModels;
 
+public sealed record ShellPreset(string Command, string Label, string Description);
+
 public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private const int MaximumShellHistoryEntries = 50;
+    private static readonly ShellPreset[] DefaultShellPresets =
+    [
+        new("getprop ro.build.version.release", "Android 版本", "查看设备当前的 Android 版本号。"),
+        new("df -h /data", "存储空间", "查看数据分区的总容量、已用和剩余空间。"),
+        new("dumpsys activity top", "前台应用", "查看前台任务的 Activity 与运行信息。"),
+        new("getprop ro.product.model", "设备型号", "核对当前设备的型号。"),
+        new("getprop ro.build.version.sdk", "API 级别", "查看系统 API 级别，判断应用兼容性。"),
+        new("wm size", "屏幕分辨率", "查看屏幕的物理分辨率和覆盖设置。"),
+        new("wm density", "屏幕密度", "查看显示密度，排查界面缩放问题。"),
+        new("dumpsys battery", "电池状态", "查看电量、充电状态和电池温度。"),
+        new("dumpsys cpuinfo", "CPU 占用", "查看各进程的 CPU 占用情况。"),
+        new("cat /proc/meminfo", "内存概况", "查看总内存、可用内存和缓存。"),
+        new("pm list packages -3", "第三方应用", "列出用户安装的应用包名。"),
+        new("pm list packages -s", "系统应用", "列出系统应用的包名。"),
+        new("uptime", "运行时长", "查看设备自上次启动以来的运行时间。")
+    ];
 
     private readonly IAdbService _adb;
     private readonly IMirrorSessionManager _mirrorSessions;
@@ -430,6 +448,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             ShellCommand = string.Empty;
             ShellOutput = value is null ? EmptyShellOutput : _shellOutputs.GetValueOrDefault(value, EmptyShellOutput);
+            OnPropertyChanged(nameof(ShellPresets));
             NotifyShellHistory();
             _ = StopPerformanceTestAsync(value is null ? "目标设备已离线或取消选择" : "切换目标设备");
             PerformanceTestSamples.Clear();
@@ -746,6 +765,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             SetField(ref _shellCommand, value);
         }
     }
+    public IReadOnlyList<ShellPreset> ShellPresets
+    {
+        get
+        {
+            var usage = _settings.ShellPresetUsageByDevice;
+            var device = SelectedDeviceSerial is { } serial ? usage?.GetValueOrDefault(serial) : null;
+            return DefaultShellPresets
+                .OrderByDescending(preset => device?.GetValueOrDefault(preset.Command) ?? 0)
+                .ThenByDescending(preset => usage?.Values.Sum(counts => (long)(counts?.GetValueOrDefault(preset.Command) ?? 0)) ?? 0)
+                .ToArray();
+        }
+    }
+
     public IReadOnlyList<string> ShellCommandHistory => HistoryFor(_settings, SelectedDeviceSerial);
     public bool HasAnyShellHistory => _settings.ShellCommandHistory.Length > 0 ||
         _settings.ShellHistoryByDevice?.Values.Any(commands => commands is { Length: > 0 }) == true;
@@ -827,6 +859,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings = NormalizeRememberedSettings(loadedSettings);
         var loadedHistory = loadedSettings.RememberedEndpoints ?? [];
         ReplaceRememberedEndpoints(_settings.RememberedEndpoints);
+        OnPropertyChanged(nameof(ShellPresets));
         NotifyShellHistory();
         Endpoint = string.Empty;
         SelectedMirrorProfileId = MirrorProfile.Presets.Any(profile => profile.Id == _settings.MirrorProfileId)
@@ -2106,6 +2139,33 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             ShellOutput = $"$ {command.Trim()}{Environment.NewLine}[输入提示] {exception.Message}";
             StatusText = $"设备命令输入错误，未执行：{exception.Message}";
             return false;
+        }
+    }
+
+    public async Task SelectShellPresetAsync(ShellPreset preset)
+    {
+        if (_disposed || !DefaultShellPresets.Contains(preset)) return;
+        ShellCommand = preset.Command;
+        if (SelectedDeviceSerial is not { } serial) return;
+
+        AppSettings Increment(AppSettings settings)
+        {
+            var usage = new Dictionary<string, Dictionary<string, int>>(settings.ShellPresetUsageByDevice ?? [], StringComparer.Ordinal);
+            var counts = new Dictionary<string, int>(usage.GetValueOrDefault(serial) ?? [], StringComparer.Ordinal);
+            var count = counts.GetValueOrDefault(preset.Command);
+            counts[preset.Command] = count == int.MaxValue ? count : count + 1;
+            usage[serial] = counts;
+            return settings with { ShellPresetUsageByDevice = usage };
+        }
+
+        _settings = Increment(_settings);
+        var pending = _settings.ShellPresetUsageByDevice;
+        OnPropertyChanged(nameof(ShellPresets));
+        var saved = await UpdateSettingsSafelyAsync(Increment);
+        if (!_disposed && saved is not null && ReferenceEquals(pending, _settings.ShellPresetUsageByDevice))
+        {
+            _settings = _settings with { ShellPresetUsageByDevice = saved.ShellPresetUsageByDevice };
+            OnPropertyChanged(nameof(ShellPresets));
         }
     }
 

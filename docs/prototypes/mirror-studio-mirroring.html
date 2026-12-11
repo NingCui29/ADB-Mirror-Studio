@@ -29,11 +29,11 @@
       --warning: light-dark(#815117,#fad098);
       --warn-bg: light-dark(#fff1db,#352a21);
       --red: light-dark(#a93145,#ffadb9);
-      --cpu: light-dark(#147a64,#89dabe);
-      --gpu: light-dark(#5f53b7,#b8abfa);
-      --ddr: light-dark(#886018,#e4bd6e);
-      --memory: light-dark(#2b66ad,#8cbdf6);
-      --fps: light-dark(#a54069,#efa4c7);
+      --cpu: light-dark(#1769bd,#84bdff);
+      --gpu: light-dark(#7141b8,#c3acff);
+      --ddr: light-dark(#9b5c00,#ffc253);
+      --memory: light-dark(#087a61,#72dfbc);
+      --fps: light-dark(#bc3542,#ff8d90);
       --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
       position: relative; color: var(--text); container-type: inline-size;
       font: 13px/1.5 "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
@@ -85,6 +85,26 @@
     #studio-redesign .s-brand strong { font-size: 15px; font-weight: 680; letter-spacing: -.015em; }
     #studio-redesign .s-mark { display: grid; place-items: center; width: 31px; height: 31px; flex: none; border-radius: 8px; background: transparent; }
     #studio-redesign .s-demo { color: var(--muted); font-size: 11px; }
+    #studio-redesign .s-rail { overflow-y: auto; scrollbar-width: thin; }
+    #studio-redesign .s-rail-toggle { flex: none; align-self: flex-start; }
+    #studio-redesign .s-rail .s-nav > svg, #studio-redesign .s-rail-toggle svg { width: 18px; height: 18px; }
+    #studio-redesign .s-device-symbol { display: none; }
+    @container (min-width: 716px) {
+      #studio-redesign[data-folded="true"] .s-shell { grid-template-columns: 64px minmax(0,1fr); }
+      #studio-redesign[data-folded="true"] .s-rail { padding: 12px 9px; gap: 13px; }
+      #studio-redesign[data-folded="true"] .s-rail-toggle { align-self: center; }
+      #studio-redesign[data-folded="true"] .s-rail > section { display: flex; flex-direction: column-reverse; gap: 6px; }
+      #studio-redesign[data-folded="true"] .s-group-head { padding: 0; justify-content: center; }
+      #studio-redesign[data-folded="true"] .s-group-head .s-row { flex-direction: column; gap: 2px; }
+      #studio-redesign[data-folded="true"] .s-rail :is(.s-device-name,.s-caption,.s-nav-count,.s-nav-label,.s-switch-device > i) { display: none; }
+      #studio-redesign[data-folded="true"] :is(.s-rail .s-nav,.s-switch-device) { justify-content: center; min-height: 40px; gap: 0; position: relative; }
+      #studio-redesign[data-folded="true"] .s-device-symbol { display: inline-flex; }
+      #studio-redesign[data-folded="true"] .s-device-symbol svg { width: 20px; height: 20px; }
+      #studio-redesign[data-folded="true"] .s-switch-device .s-dot { position: absolute; top: 6px; right: 7px; }
+    }
+    @container (max-width: 715px) {
+      #studio-redesign .s-rail-toggle { display: none; }
+    }
     #studio-redesign .s-shell { display: grid; grid-template-columns: 194px minmax(0,1fr); grid-template-rows: minmax(0,1fr); min-width: 0; block-size: 663px; }
     #studio-redesign .s-rail { display: flex; flex-direction: column; min-width: 0; gap: 19px; padding: 16px 11px 13px; background: transparent; border-right: 1px solid var(--edge); }
     #studio-redesign .s-group-head { padding: 0 5px 6px; min-height: 31px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -179,7 +199,15 @@
     #studio-redesign .s-check { display: flex; align-items: center; gap: 7px; min-height: 26px; }
     #studio-redesign :is(input[type="checkbox"],input[type="range"]) { accent-color: var(--accent); }
     #studio-redesign .s-check input { margin: 0; }
-    #studio-redesign .s-perf-session { display: grid; grid-template-columns: minmax(130px,1fr) minmax(120px,.85fr) minmax(80px,.5fr) auto; gap: 9px; align-items: end; }
+    #studio-redesign .s-perf-session { display: grid; grid-template-columns: minmax(164px,1fr) minmax(120px,.85fr) minmax(96px,.5fr) auto; gap: 9px; align-items: end; }
+    #studio-redesign .s-timing { align-self: center; }
+    #studio-redesign .s-timing .s-row { gap: 6px; }
+    #studio-redesign .s-timing time { font-weight: 650; font-size: 19px; line-height: 26px; }
+    #studio-redesign .s-timing .s-progress { margin-top: 7px; }
+    #studio-redesign .s-timing .s-progress:indeterminate { background: linear-gradient(90deg,var(--raised) 35%,var(--accent) 50%,var(--raised) 65%) 0% 0/260% 100%; animation: s-sampling 2s infinite linear; }
+    #studio-redesign .s-timing .s-progress:indeterminate::-webkit-progress-bar { background: transparent; }
+    @keyframes s-sampling { to { background-position: -160% 0; } }
+    @media (prefers-reduced-motion: reduce) { #studio-redesign .s-timing .s-progress:indeterminate { animation: none; background-position: 50% 0; } }
     #studio-redesign .s-progress { display: block; appearance: none; width: 100%; height: 4px; margin-top: 5px; border: 0; background: var(--raised); border-radius: 5px; overflow: hidden; }
     #studio-redesign .s-progress::-webkit-progress-bar { background: var(--raised); }
     #studio-redesign .s-progress::-webkit-progress-value { background: var(--accent); }
@@ -193,6 +221,14 @@
     #studio-redesign .s-metric { display: grid; gap: 3px; text-align: left; padding: 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--panel); min-width: 0; }
     #studio-redesign .s-metric[aria-pressed="true"] { border-color: var(--signal); background: color-mix(in srgb,var(--signal) 8%,var(--panel)); }
     #studio-redesign .s-metric-name { color: var(--muted); font-size: 11px; font-weight: 620; }
+    #studio-redesign .s-metric-name::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--signal); border-radius: 50%; margin-right: 6px; }
+    #studio-redesign .s-metric[aria-pressed="false"] { opacity: .65; }
+    #studio-redesign .s-metric[aria-pressed="false"] .s-metric-name::before { background: none; border: 1px solid; }
+    #studio-redesign .s-report-metrics { margin: 8px 0 12px; }
+    #studio-redesign .s-report-metrics .s-metric { width: 100%; text-align: center; padding: 5px 3px; }
+    #studio-redesign .s-report-metrics .s-button { width: 100%; font-size: 12px; line-height: 1.4; font-weight: 500; margin-top: 3px; }
+    #studio-redesign .s-report-metrics > div { min-width: 0; }
+    #studio-redesign .s-report-trend .s-chart { height: 220px; }
     #studio-redesign .s-metric-value { font: 650 clamp(18px,2.9cqw,28px)/1.15 var(--mono); letter-spacing: -.06em; }
     #studio-redesign .s-metric-value small { font-size: 11px; color: var(--muted); letter-spacing: 0; }
     #studio-redesign .s-chart-grid { grid-template-columns: minmax(0,1fr) minmax(176px,.43fr); }
@@ -212,12 +248,18 @@
     #studio-redesign .s-report-notes h3 { margin-bottom: 6px; }
     #studio-redesign .s-live-footer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--edge); }
     #studio-redesign .s-chart { width: 100%; height: 205px; display: block; overflow: hidden; }
-    #studio-redesign .s-chart.s-compact { height: 104px; }
+    #studio-redesign .s-plot { position: relative; min-width: 0; }
+    #studio-redesign .s-chart { cursor: crosshair; touch-action: pan-y; }
+    #studio-redesign .s-chart-tip { position: absolute; pointer-events: none; top: 14px; width: 144px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 7px; font-size: 12px; background: light-dark(#fcfdfffa,#19212bfa); box-shadow: 0 3px 10px #0002; }
+    #studio-redesign .s-chart-tip div { display: flex; align-items: center; justify-content: space-between; line-height: 1.62; gap: 5px; }
+    #studio-redesign .s-chart-tip div span:first-child { color: var(--signal); }
+    #studio-redesign .s-chart-tip [data-muted="true"] { opacity: .65; }
+    #studio-redesign .s-chart .s-fps-tick { fill: var(--fps); }
+    #studio-redesign [data-sample-value] { overflow-wrap: anywhere; }
     #studio-redesign .s-chart-label { fill: var(--muted); font: 11px var(--mono); }
     #studio-redesign .s-plot-grid { stroke: var(--edge); }
     #studio-redesign .s-axis-line { stroke: var(--subtle); stroke-dasharray: 3 4; }
     #studio-redesign .s-signal-line { fill: none; stroke: var(--signal); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-    #studio-redesign .s-signal-area { fill: var(--signal); opacity: .11; }
     #studio-redesign .s-mark-point { fill: var(--panel); stroke: var(--signal); stroke-width: 2; }
     #studio-redesign .s-sample-bar { display: grid; gap: 4px; padding: 8px 0 0; }
     #studio-redesign .s-sample-bar input { width: 100%; margin: 0; }
@@ -236,19 +278,57 @@
     #studio-redesign .s-transfer-path { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; background: var(--raised); border-bottom: 1px solid var(--edge); }
     #studio-redesign .s-transfer-location { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 7px; }
     #studio-redesign .s-transfer-location .s-icon, #studio-redesign .s-transfer-location .lucide { color: var(--accent-text); }
-    #studio-redesign .s-transfer-location input { font-family: var(--mono); }
-    #studio-redesign .s-folder-list { display: grid; align-content: start; min-height: 88px; max-height: 234px; overflow-y: auto; border-block: 1px solid var(--edge); padding-block: 4px; }
-    #studio-redesign .s-path-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: stretch; border: 1px solid transparent; border-radius: 7px; }
+    #studio-redesign .s-transfer-location input { font-family: var(--mono); height: 40px; padding-block: 0; }
+    #studio-redesign .s-transfer-path .s-command-entry { align-items: center; }
+    #studio-redesign .s-transfer-path [data-action="browse-folder"] { align-self: end; margin-bottom: 3px; }
+    #studio-redesign .s-modal:has(.s-picker) { width: min(724px,calc(100% - 24px)); padding: 18px 20px; }
+    #studio-redesign .s-modal:has(.s-picker) .s-form { grid-template-columns: minmax(0,1fr); gap: 0; }
+    #studio-redesign .s-modal:has(.s-picker) h2 { font-size: 19px; }
+    #studio-redesign .s-picker { display: grid; gap: 12px; min-width: 0; }
+    #studio-redesign .s-picker .s-meta { font-size: 12px; }
+    #studio-redesign .s-place-bar, #studio-redesign .s-crumbs { display: flex; align-items: center; gap: 3px; min-width: 0; }
+    #studio-redesign .s-crumbs { flex: 1; margin-left: 6px; border: 1px solid var(--edge); background: var(--panel); padding: 2px 6px; border-radius: 7px; overflow-x: auto; scrollbar-width: thin; }
+    #studio-redesign .s-crumbs .s-button { min-height: 29px; padding: 2px 6px; font-weight: 450; white-space: nowrap; }
+    #studio-redesign .s-crumbs .s-button:last-child { color: var(--accent-text); font-weight: 650; }
+    #studio-redesign .s-explorer { display: grid; grid-template-columns: 152px minmax(0,1fr); height: clamp(180px,46vh,346px); border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); overflow: hidden; }
+    #studio-redesign .s-places { display: flex; flex-direction: column; gap: 3px; padding: 10px 8px; background: var(--rail); border-right: 1px solid var(--edge); overflow: auto; }
+    #studio-redesign .s-places .s-caption { padding: 3px 10px 5px; }
+    #studio-redesign .s-places button { justify-content: flex-start; gap: 10px; font-weight: 500; white-space: nowrap; }
+    #studio-redesign .s-places button[aria-current] { background: var(--tint); color: var(--accent-text); font-weight: 650; }
+    #studio-redesign .s-places svg { color: var(--accent-text); }
+    #studio-redesign .s-folder-pane { display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-height: 0; min-width: 0; }
+    #studio-redesign .s-folder-head, #studio-redesign .s-path-row label { display: grid; grid-template-columns: minmax(0,1fr) 84px; align-items: center; gap: 10px; }
+    #studio-redesign .s-folder-head { border-bottom: 1px solid var(--edge); padding: 9px 49px 9px 17px; }
+    #studio-redesign .s-folder-list { overflow: auto; padding: 5px; scrollbar-width: thin; }
+    #studio-redesign .s-path-row { display: grid; grid-template-columns: minmax(0,1fr) 34px; align-items: center; border: 1px solid transparent; border-radius: 6px; }
     #studio-redesign .s-path-row:hover { background: var(--raised); }
-    #studio-redesign .s-path-row:has(input:checked) { color: var(--accent-text); border-color: var(--edge); background: var(--tint); }
-    #studio-redesign .s-path-row label { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 39px; padding: 4px 8px; overflow-wrap: anywhere; user-select: none; }
-    #studio-redesign .s-path-row input { flex: none; margin: 0; accent-color: var(--accent); }
-    #studio-redesign .s-path-row .s-button { color: var(--accent-text); font-weight: 500; }
-    @media (pointer: coarse) {
-      #studio-redesign .s-path-row :is(label,button) { min-height: 44px; }
+    #studio-redesign .s-path-row:has(input:checked) { color: var(--accent-text); background: var(--tint); box-shadow: inset 3px 0 var(--accent); }
+    #studio-redesign .s-path-row:has(input:focus-visible) { border-color: var(--accent); }
+    #studio-redesign .s-path-row label { position: relative; min-height: 41px; padding: 4px 9px 4px 11px; user-select: none; }
+    #studio-redesign .s-path-row input { position: absolute; opacity: 0; pointer-events: none; }
+    #studio-redesign .s-folder-list:focus { outline: none; }
+    #studio-redesign .s-folder-list:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+    #studio-redesign .s-path-row .s-inline { overflow-wrap: anywhere; }
+    #studio-redesign .s-path-row .s-inline > svg { width: 20px; height: 20px; }
+    #studio-redesign .s-path-row .s-button { color: var(--muted); }
+    #studio-redesign .s-folder-hint { display: flex; justify-content: space-between; gap: 6px; padding: 7px 13px; border-top: 1px solid var(--edge); }
+    #studio-redesign .s-folder-actions { display: flex; align-items: center; gap: 9px; }
+    #studio-redesign .s-picked { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #studio-redesign .s-picked strong { display: block; font-size: 13px; font-weight: 550; }
+    #studio-redesign .s-folder-actions .s-button { min-width: 86px; }
+    #studio-redesign .s-picker :is(button,label), #studio-redesign button:not(:disabled) { cursor: pointer; }
+    #studio-redesign .s-picker button:disabled { cursor: default; }
+    #studio-redesign[data-theme="glass"] .s-modal[open]:has(.s-picker) { background: color-mix(in srgb,var(--panel) 78%,var(--glass-dialog-fill)); }
+    #studio-redesign[data-theme="glass"] .s-modal:has(.s-picker)::backdrop { background: #09192455; }
+    @media (max-width: 590px) {
+      #studio-redesign .s-modal:has(.s-picker) { padding: 12px; }
+      #studio-redesign .s-explorer { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); height: clamp(218px,45vh,330px); }
+      #studio-redesign .s-places { flex-direction: row; padding: 4px; border-right: 0; border-bottom: 1px solid var(--edge); scrollbar-width: thin; }
+      #studio-redesign .s-places .s-caption, #studio-redesign .s-folder-hint span:last-child { display: none; }
+      #studio-redesign .s-folder-head, #studio-redesign .s-path-row label { grid-template-columns: minmax(0,1fr) 55px; }
+      #studio-redesign .s-folder-actions { flex-wrap: wrap; justify-content: flex-end; }
+      #studio-redesign .s-picked { flex-basis: 100%; }
     }
-    #studio-redesign .s-folder-actions { justify-content: flex-end; }
-    #studio-redesign .s-folder-actions .s-primary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     #studio-redesign .s-transfer-device { padding-bottom: 5px; min-width: 0; }
     #studio-redesign .s-transfer-queue { min-height: 173px; max-height: 282px; overflow: auto; }
     #studio-redesign .s-transfer-queue[data-over="true"] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--tint); }
@@ -324,6 +404,32 @@
     #studio-redesign .s-device-choice small { white-space: normal; overflow-wrap: anywhere; }
     #studio-redesign .s-device-choice .s-pill { flex: none; }
     #studio-redesign .s-form { display: grid; gap: 9px; }
+    #studio-redesign .s-qa { display: grid; grid-template-columns: minmax(0,55fr) minmax(0,45fr); gap: var(--space); height: 100%; min-height: 440px; }
+    #studio-redesign .s-qa-card { display: grid; grid-template-rows: 36px minmax(0,1fr) auto; gap: 10px; min-height: 0; }
+    #studio-redesign .s-qa-body { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 8px; position: relative; }
+    #studio-redesign .s-qa-body > * { flex: none; }
+    #studio-redesign .s-qa-body .s-empty { display: grid; place-items: center; align-content: center; flex: 1; padding: 6px; font-size: 12px; }
+    #studio-redesign .s-qa-body .s-empty strong { font-size: 15px; font-weight: 600; }
+    #studio-redesign .s-qa-body .s-empty svg { width: 30px; height: 30px; margin-bottom: 13px; stroke-width: 1.45; color: var(--subtle); }
+    #studio-redesign .s-qa-body .s-empty.is-centered { position: absolute; inset: 40px 0; pointer-events: none; }
+    #studio-redesign .s-qa-list { flex: 1; overflow: auto; min-height: 0; scrollbar-width: thin; }
+    #studio-redesign .s-qa-node { display: grid; grid-template-columns: minmax(0,1fr); justify-items: start; font-weight: 500; width: 100%; gap: 2px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 9px 7px calc(10px + var(--depth)*20px); overflow-wrap: anywhere; }
+    #studio-redesign .s-qa-node .s-meta { font-weight: 400; }
+    #studio-redesign .s-qa-node .s-node-kind { margin-left: 6px; }
+    #studio-redesign .s-qa-body .s-invalid:empty { display: none; }
+    #studio-redesign .s-input::placeholder { color: var(--muted); opacity: .76; }
+    #studio-redesign .s-qa-node:hover { background: var(--raised); }
+    #studio-redesign .s-qa-node[aria-pressed="true"] { background: var(--tint); box-shadow: inset 3px 0 var(--accent); }
+    #studio-redesign .s-qa-foot { min-height: 45px; padding-top: 10px; border-top: 1px solid var(--edge); }
+    #studio-redesign .s-qa-foot > span { flex: 1; overflow-wrap: anywhere; }
+    #studio-redesign .s-qa-editor { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; }
+    #studio-redesign .s-qa-editor label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 8px; }
+    #studio-redesign .s-qa-step { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
+    #studio-redesign .s-qa-step .s-square { width: 28px; }
+    #studio-redesign .s-qa-step .s-row { gap: 0; }
+    @container (max-width: 810px) {
+      #studio-redesign .s-qa { height: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: 364px 456px; }
+    }
     #studio-redesign .s-toast { padding: 8px 9px; margin-top: 11px; border-left: 2px solid var(--accent); color: var(--accent-text); background: var(--tint); border-radius: 5px; overflow-wrap: anywhere; }
     #studio-redesign .s-export-text { min-height: 120px; resize: vertical; font: 11px/1.55 var(--mono); }
     #studio-redesign .s-invalid { color: var(--red); font-size: 11px; }
@@ -432,7 +538,6 @@
       #studio-redesign .s-phone-time { margin-top: 36px; font-size: 31px; }
       #studio-redesign .s-stage { min-height: 342px; }
       #studio-redesign .s-chart { height: 175px; }
-      #studio-redesign .s-chart.s-compact { height: 108px; }
     }
     @container (max-width: 365px) {
       #studio-redesign .s-shell { --panel-padding: 9px; }
@@ -500,6 +605,7 @@
     </header>
     <div class="s-shell">
       <aside class="s-rail" aria-label="设备与工作区">
+        <button type="button" class="s-button s-plain s-square s-rail-toggle" data-action="toggle-rail"></button>
         <section aria-label="设备">
           <div class="s-group-head"><span class="s-caption" id="s-device-count"></span><div class="s-row">
             <button type="button" class="s-button s-plain s-square cursor-interaction" data-action="scan" aria-label="重新扫描"><i class="s-icon" data-lucide="refresh-cw" data-fallback="↻" aria-hidden="true"></i></button>
@@ -507,20 +613,22 @@
           </div></div>
           <button type="button" class="s-device s-switch-device cursor-interaction" data-action="device-picker" aria-haspopup="dialog" aria-controls="s-modal">
             <span class="s-dot" id="s-current-device-dot" aria-hidden="true"></span>
+            <span class="s-device-symbol"></span>
             <span class="s-device-name"><strong id="s-current-device-name"></strong><small id="s-current-device-meta"></small></span>
             <i class="s-icon" data-lucide="chevrons-up-down" data-fallback="↕" aria-hidden="true"></i>
           </button>
         </section>
         <nav class="s-rail-group" aria-label="设备工作区">
-          <button type="button" class="s-nav cursor-interaction" data-page="mirror"><i class="s-icon" data-lucide="monitor" data-fallback="▣" aria-hidden="true"></i>屏幕镜像</button>
-          <button type="button" class="s-nav cursor-interaction" data-page="performance"><i class="s-icon" data-lucide="activity" data-fallback="∿" aria-hidden="true"></i>性能检测</button>
-          <button type="button" class="s-nav cursor-interaction" data-page="files"><i class="s-icon" data-lucide="folder" data-fallback="▱" aria-hidden="true"></i>文件管理</button>
-          <button type="button" class="s-nav cursor-interaction" data-page="apps"><i class="s-icon" data-lucide="layout-grid" data-fallback="▦" aria-hidden="true"></i>应用管理</button>
-          <button type="button" class="s-nav cursor-interaction" data-page="shell"><i class="s-icon" data-lucide="terminal" data-fallback="›_" aria-hidden="true"></i>终端</button>
+          <button type="button" class="s-nav cursor-interaction" data-page="mirror"></button>
+          <button type="button" class="s-nav cursor-interaction" data-page="performance"></button>
+          <button type="button" class="s-nav cursor-interaction" data-page="qa"></button>
+          <button type="button" class="s-nav cursor-interaction" data-page="files"></button>
+          <button type="button" class="s-nav cursor-interaction" data-page="apps"></button>
+          <button type="button" class="s-nav cursor-interaction" data-page="shell"></button>
         </nav>
         <nav class="s-rail-group s-rail-bottom" aria-label="全局功能">
-          <button type="button" class="s-nav cursor-interaction" data-page="tasks"><i class="s-icon" data-lucide="list-checks" data-fallback="☷" aria-hidden="true"></i>任务中心<span class="s-nav-count" id="s-task-count"></span></button>
-          <button type="button" class="s-nav cursor-interaction" data-page="settings"><i class="s-icon" data-lucide="settings" data-fallback="⚙" aria-hidden="true"></i>设置</button>
+          <button type="button" class="s-nav cursor-interaction" data-page="tasks"><span class="s-nav-count" id="s-task-count"></span></button>
+          <button type="button" class="s-nav cursor-interaction" data-page="settings"></button>
         </nav>
       </aside>
       <main class="s-main" id="s-main"></main>
@@ -539,6 +647,28 @@
       const fullscreenSurface = fullscreen.querySelector('.s-fullscreen-surface');
       const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
       const icon = (name, fallback) => '<i class="s-icon" data-lucide="' + name + '" data-fallback="' + fallback + '" aria-hidden="true"></i>';
+      // Keep navigation and location icons available when the local HTML is opened offline.
+      const symbols = {
+        mirror: 'M3 4h18v13H3z M12 17v3 M8 20h8',
+        performance: 'M2 12h5l3-8 4 16 3-8h5',
+        qa: 'M4 4h16v16H4z M4 9h16 M8 14l3 3 5-5',
+        files: 'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 10h20',
+        apps: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+        shell: 'M4 6l6 6-6 6 M12 18h8',
+        tasks: 'M3 6l2 2 4-4 M12 6h9 M3 15l2 2 4-4 M12 15h9',
+        settings: 'M9 5l1-3h4l1 3 3 1 3 1-1 4v2l1 4-3 1-3 1-1 3h-4l-1-3-3-1-3-1 1-4v-2L3 7l3-1z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+        device: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 18h2',
+        download: 'M12 3v12 M6 9l6 6 6-6 M4 16v4h16v-4',
+        pictures: 'M3 3h18v18H3z M3 17l5-5 4 4 4-5 5 5 M15 7h.1',
+        camera: 'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+        file: 'M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h4',
+        movies: 'M2 6h13v12H2z M15 10l6-4v12l-6-4',
+        music: 'M9 18V6l11-3v12 M9 18a3 3 0 1 1-3-3h3 M20 15a3 3 0 1 1-3-3h3',
+        back: 'M20 12H4 M11 5l-7 7 7 7', forward: 'M4 12h16 M13 5l7 7-7 7',
+        up: 'M12 20V4 M5 11l7-7 7 7', next: 'M9 6l6 6-6 6', menu: 'M3 5h18 M3 12h18 M3 19h18',
+        tree: 'M3 3h6v6H3z M6 9v9h8 M14 15h6v6h-6z M14 4h6v6h-6z M9 6h5',
+      };
+      const glyph = name => '<svg class="s-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + symbols[name] + '"/></svg>';
       const button = (action, label, style = '', options = '') => '<button type="button" class="s-button cursor-interaction ' + style + '" data-action="' + action + '" ' + options + '>' + label + '</button>';
       const pill = (label, tone = '') => '<span class="s-pill" data-tone="' + tone + '">' + esc(label) + '</span>';
       const field = (label, input, layout = '') => '<label class="s-field ' + layout + '"><span>' + label + '</span>' + input + '</label>';
@@ -549,12 +679,21 @@
       const details = (rows) => '<dl>' + rows.map(([label, val]) => '<div class="s-detail"><dt>' + label + '</dt><dd>' + esc(val) + '</dd></div>').join('') + '</dl>';
       const clock = (seconds) => [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
       const timestamp = () => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
-      const pages = { mirror: '屏幕镜像', performance: '性能检测', files: '文件管理', apps: '应用管理', shell: '终端', tasks: '任务中心', settings: '设置' };
+      const pages = { mirror: '屏幕镜像', performance: '性能检测', qa: '界面测试', files: '文件管理', apps: '应用管理', shell: '终端', tasks: '任务中心', settings: '设置' };
+      for (const nav of root.querySelectorAll('.s-nav[data-page]')) {
+        const name = pages[nav.dataset.page];
+        nav.title = name;
+        nav.setAttribute('aria-label',name);
+        nav.insertAdjacentHTML('afterbegin',glyph(nav.dataset.page) + '<span class="s-nav-label">' + name + '</span>');
+      }
+      root.querySelector('.s-rail-toggle').innerHTML = glyph('menu');
+      root.querySelector('.s-device-symbol').innerHTML = glyph('device');
+      for (const tool of root.querySelectorAll('.s-group-head button')) tool.title = tool.getAttribute('aria-label');
       const devices = {
-        pixel: { name: 'Pixel 8', os: 'Android 15', link: 'USB', online: true, ddr: false, serial: 'DEMO-PX8' },
+        pixel: { name: 'Pixel 8', os: 'Android 15', link: 'USB', online: true, ddr: true, serial: 'DEMO-PX8' },
         lab: { name: 'Android 测试机', os: 'Android 12', link: 'Wi-Fi', online: true, ddr: true, serial: '192.168.50.12:5555' },
         tablet: { unauthorized: true, name: '测试平板', os: 'Android 14', link: 'USB', online: false, ddr: false, serial: 'DEMO-TAB14' },
-        pixelWifi: { name: 'Pixel 8', os: 'Android 15', link: 'Wi-Fi', online: true, ddr: false, serial: '192.168.50.28:5555' },
+        pixelWifi: { name: 'Pixel 8', os: 'Android 15', link: 'Wi-Fi', online: true, ddr: true, serial: '192.168.50.28:5555' },
         pixel7: { name: 'Pixel 7a', os: 'Android 14', link: 'USB', online: true, ddr: false, serial: 'DEMO-PX7A' },
         galaxy: { name: 'Galaxy S24', os: 'Android 15', link: 'USB', online: true, ddr: false, serial: 'DEMO-GS24' },
         tab: { name: 'Galaxy Tab S9', os: 'Android 14', link: 'Wi-Fi', online: true, ddr: false, serial: '192.168.50.39:5555' },
@@ -573,28 +712,29 @@
         gpu: ['GPU', '%', 100, '整机 GPU 占用'],
         ddr: ['DDR 带宽', '%', 100, '内存控制器忙碌比例'],
         memory: ['内存', '%', 100, '已用容量比例'],
-        fps: ['FPS', 'FPS', 60, '前台窗口 UI 渲染帧率'],
+        fps: ['FPS', 'FPS', 60, '设备主屏画面更新率'],
       };
       const apps = [
         { name: '示例商城', package: 'com.demo.catalog' },
         { name: '照片', package: 'com.google.android.apps.photos' },
         { name: '文件', package: 'com.google.android.documentsui' },
       ];
-      const durationOptions = [[30,'30 秒'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟']];
+      const durationOptions = [[0,'不限时'],[30,'30 秒'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟']];
       const appearances = [['glass','毛玻璃','系统模糊'],['light','暖灰','#F6F3ED'],['dark','石墨灰','#17181A']];
-      const releasedVersion = 'V3.3.0-2026.12.10';
+      const releasedVersion = 'V3.4.0-2026.12.11';
       const state = {
         page: 'mirror', device: 'pixel', theme: 'glass', glassTone: 'system', glassAmount: 50, preset: 'balanced', audio: true, autoScan: true,
         mirror: new Map([
           ['pixel', { preset: 'balanced', audio: true, recording: false }],
           ['galaxy', { preset: 'demo', audio: true, recording: true }],
         ]),
-        phone: {}, volume: {}, deviceQueries: {}, performance: 'report', metric: 'fps', compare: 'cpu', duration: 120,
+        phone: {}, volume: {}, deviceQueries: {}, performance: 'report', hidden: {live:new Set(), report:new Set()}, duration: 0,
         scenario: '', session: null, timer: null, reports: [], report: null, sample: null, range: 'all',
         exportFormat: 'md', exportOpen: false, tasks: [], taskFilter: 'all', filesView: 'send',
         files: [{ name: 'screen-sample.png', bytes: 284640 },{ name: 'session-log.txt', bytes: 18432 }], folder: '/sdcard/Download/',
-        remote: '/sdcard/Download/demo.log', appsView: 'list', appQuery: '', appRows: {}, qaSteps: [],
-        qaLoaded: false, qaNode: '商品列表', qaAction: '点击', qaResult: '', log: {}, history: {}, command: '',
+        remote: '/sdcard/Download/demo.log', folded: true, appQuery: '', appRows: {}, qaSteps: [],
+        qaLoaded: false, qaNode: null, qaQuery: '', qaAction: '点击', qaValue: '', qaRetry: true,
+        qaFolder: '', qaResult: '', qaTimer: null, log: {}, history: {}, command: '', usage: {},
         message: '', diagnostics: false, update: false, connectMode: 'direct',
       };
       const fileDrafts = new Map();
@@ -602,7 +742,12 @@
       const deviceStatus = entry => entry.online ? '在线' : entry.unauthorized ? '未授权' : '离线';
       const mirror = () => state.mirror.get(state.device);
       const appRows = () => (state.appRows[state.device] ??= apps.slice());
-      const metricChoices = Object.entries(metrics).filter(([key]) => key !== 'fps').map(([key, row]) => [key,row[0]]);
+      const metricKeys = Object.keys(metrics);
+      const isShown = key => !state.hidden[state.performance].has(key);
+      const metricToggle = (key,detail = '') => '<button type="button" class="s-metric cursor-interaction" data-metric="' + key +
+        '" data-action="metric" aria-pressed="' + isShown(key) + '" title="' + (isShown(key) ? '隐藏' : '显示') + metrics[key][0] +
+        '曲线"><span class="s-metric-name">' + metrics[key][0] + '</span>' + detail + '</button>';
+      const durationLabel = seconds => seconds ? clock(seconds) : '不限时';
       const formatMetric = (value, key) => value == null ? '—' : value.toFixed(1) + (metrics[key][1] === '%' ? '%' : ' FPS');
       const updateIcons = () => window.lucide?.createIcons({ attrs: { width: 16, height: 16 } });
       const mirrorScreen = () => fullscreen.open ? fullscreenSurface : main;
@@ -613,17 +758,17 @@
       };
       const addTask = (title, detail, target = state.device) => state.tasks.unshift({ title, detail, device: devices[target].name, time: timestamp() });
       const switcher = (kind, choices, current) => '<div class="s-tabbar" role="group" aria-label="' + ({
-        perf: '性能检测视图', range: '趋势时间范围', files: '传输方向', apps: '应用工作区', tasks: '任务筛选', glassTone: '毛玻璃色调'
+        perf: '性能检测视图', range: '趋势时间范围', files: '传输方向', tasks: '任务筛选', glassTone: '毛玻璃色调'
       })[kind] + '">' + choices.map(([value, label]) => '<button type="button" class="cursor-interaction" data-switch="' + kind + '" data-value="' + value + '" aria-pressed="' + (value === current) + '">' + label + '</button>').join('') + '</div>';
       const appearanceKey = 'mirror-studio.prototype.appearance.v1';
       function storeView() {
-        const privateContent = { theme: state.theme, glassTone: state.glassTone, glassAmount: state.glassAmount };
+        const privateContent = { theme: state.theme, glassTone: state.glassTone, glassAmount: state.glassAmount, usage: state.usage };
         if (!window.openai?.setWidgetState) {
           try { localStorage.setItem(appearanceKey, JSON.stringify(privateContent)); } catch {}
           return;
         }
         window.openai.setWidgetState({
-          modelContent: { page: state.page, device: state.device, performance: state.performance, metric: state.metric },
+          modelContent: { page: state.page, device: state.device, performance: state.performance },
           privateContent,
         })?.catch(() => {});
       }
@@ -631,6 +776,12 @@
       function renderRail() {
         const entries = Object.values(devices);
         const current = device();
+        root.dataset.folded = String(state.folded);
+        const toggle = root.querySelector('.s-rail-toggle');
+        toggle.title = state.folded ? '展开导航栏' : '收起导航栏';
+        toggle.setAttribute('aria-label',toggle.title);
+        toggle.setAttribute('aria-expanded',String(!state.folded));
+        root.querySelector('[data-action="device-picker"]').title = '切换设备 · ' + current.name + ' · ' + current.link + ' · ' + deviceStatus(current);
         root.querySelector('#s-device-count').textContent = '设备 · ' + entries.length + ' 台';
         root.querySelector('#s-current-device-dot').classList.toggle('off',!current.online);
         root.querySelector('#s-current-device-name').textContent = current.name;
@@ -652,7 +803,6 @@
           mirror: button('device-info',icon('smartphone','▯') + '设备详情','s-plain'),
           performance: switcher('perf',[['live','实时检测'],['report','检测报告']],state.performance),
           files: button('go-tasks',icon('list-checks','☷') + '传输记录','s-plain'),
-          apps: switcher('apps',[['list','应用列表'],['qa','界面测试']],state.appsView),
         };
         return '<header class="s-page-head"><div><div class="s-context">' + context + '</div><h1>' + pages[state.page] +
           '</h1></div>' + (actions[state.page] ?? '') + '</header>';
@@ -718,18 +868,20 @@
           '<span>▮▮▮ ▰</span></div>' + (phoneView === '示例商城' ? shop : home) + '<div class="s-gesture"></div></div>';
       }
 
-      function makeSample(index, target) {
+      function makeSample(index, target, legacy = false) {
         const load = 32 * Math.exp(-((index - 18) ** 2) / 16);
         const wave = Math.sin(index * .73) * 8 + Math.sin(index * 1.72) * 4;
         const app = index < 22 ? 'com.demo.catalog' : 'com.demo.details';
-        const fpsMissing = { 1: '建立帧计数基线', 13: '未产生新渲染帧', 22: '前台窗口切换' }[index];
+        const fpsMissing = legacy
+          ? {1:'建立帧计数基线',13:'未产生新渲染帧',22:'前台窗口切换'}[index]
+          : {1:'建立主屏帧计数基线',22:'未读取到主屏帧计数'}[index];
         return {
           time: index * 2,
           cpu: index === 1 ? null : 33 + wave + load,
           gpu: 27 + wave * .75 + load * .75,
           ddr: devices[target].ddr ? 26 + wave * .55 + load * .45 : null,
           memory: 60 + Math.sin(index / 7) * 2 + load * .11,
-          fps: fpsMissing ? null : 57 + 2 * Math.sin(index * .55) - load * .48,
+          fps: fpsMissing ? null : index === 13 ? 0 : (target === 'lab' ? 87 : 57) + 2 * Math.sin(index * .55) - load * .48,
           app, fpsMissing,
         };
       }
@@ -755,18 +907,16 @@
         return runs;
       }
 
-      function strokes(runs, floor, area) {
-        return runs.map((run) => {
-          const line = run.map(([x,y],index) => (index ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
+      function strokes(runs) {
+        return runs.map(run => {
           if (run.length === 1) return '<circle class="s-mark-point" cx="' + run[0][0] + '" cy="' + run[0][1] + '" r="2"/>';
-          return (area ? '<path class="s-signal-area" d="' + line + ' L' + run.at(-1)[0] + ',' + floor + ' H' + run[0][0] + ' Z"/>' : '') +
-            '<path class="s-signal-line" d="' + line + '"/>';
+          const line = run.map(([x,y],i) => (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
+          return '<path class="s-signal-line" d="' + line + '"/>';
         }).join('');
       }
-
-      function chartSvg(id, key, options = '') {
-        return '<svg id="' + id + '" class="s-chart cursor-interaction ' + options + '" data-metric="' + key + '" role="img" aria-label="' +
-          esc(metrics[key][3] + '趋势图') + '"></svg>';
+      function chartSvg(id) {
+        return '<div class="s-plot"><svg id="' + id + '" class="s-chart" role="img" aria-label="CPU、GPU、DDR 带宽、内存和 FPS 趋势图"></svg>' +
+          '<div class="s-chart-tip" hidden></div></div>';
       }
 
       const currentReports = () => state.reports.filter((report) => report.device === state.device);
@@ -775,51 +925,60 @@
       const sampleAt = (samples) => samples.find((sample) => sample.time === state.sample) ?? samples.at(-1);
 
       function drawCharts() {
+        const svg = main.querySelector('.s-chart');
+        if (!svg || !svg.clientWidth || !svg.clientHeight) return;
         const all = currentSamples();
         const stop = Math.max(2,all.at(-1)?.time ?? 0);
         const start = state.performance === 'live' && state.range === 'recent' ? Math.max(0,stop - 30) : 0;
-        const samples = all.filter((sample) => sample.time >= start);
-        const picked = sampleAt(all);
-        for (const svg of main.querySelectorAll('.s-chart')) {
-          const width = Math.round(svg.clientWidth);
-          const height = Math.round(svg.clientHeight);
-          if (!width || !height) continue;
-          const key = svg.dataset.metric;
-          const maximum = metrics[key][2];
-          const left = 34;
-          const right = width - 19;
-          const top = 12;
-          const floor = height - 23;
-          const x = (time) => left + (time - start) / (stop - start) * (right - left);
-          const y = (value) => floor - value / maximum * (floor - top);
-          const horizontal = [0,.25,.5,.75,1].map((ratio) => {
-            const row = y(ratio * maximum);
-            return '<line class="s-plot-grid" x1="' + left + '" x2="' + right + '" y1="' + row + '" y2="' + row + '"/>' +
-              '<text class="s-chart-label" x="' + (left - 7) + '" y="' + (row + 4) + '" text-anchor="end">' + ratio * maximum + '</text>';
-          }).join('');
-          const ratios = width < 320 ? [0,.5,1] : [0,.25,.5,.75,1];
-          const ticks = ratios.map((ratio) => {
-            const time = start + Math.round((stop - start) * ratio);
-            return '<text class="s-chart-label" x="' + x(time) + '" y="' + (height - 5) + '" text-anchor="middle">' + clock(time) + '</text>';
-          }).join('');
-          const point = picked && picked.time >= start
-            ? '<line class="s-axis-line" x1="' + x(picked.time) + '" x2="' + x(picked.time) + '" y1="' + top + '" y2="' + floor + '"/>' +
-              (picked[key] == null ? '' : '<circle class="s-mark-point" cx="' + x(picked.time) + '" cy="' + y(picked[key]) + '" r="4"/>')
-            : '';
-          svg.setAttribute('viewBox','0 0 ' + width + ' ' + height);
-          svg.innerHTML = horizontal + ticks + strokes(plotRuns(samples,key,x,y),floor,true) + point;
-          if (!samples.some((sample) => sample[key] != null)) {
-            const label = key === 'ddr' && device().online && !device().ddr ? '系统未开放 DDR 带宽计数器' : '暂无有效采样';
-            svg.innerHTML += '<text class="s-chart-label" x="' + (left + right) / 2 + '" y="' + height / 2 + '" text-anchor="middle">' + label + '</text>';
-          }
-          svg.onclick = (event) => {
-            if (!samples.length) return;
-            const rect = svg.getBoundingClientRect();
-            const time = start + (event.clientX - rect.left - left) / (right - left) * (stop - start);
-            const point = samples.reduce((near,sample) => Math.abs(sample.time - time) < Math.abs(near.time - time) ? sample : near);
-            inspect(point.time);
-          };
+        const samples = all.filter(sample => sample.time >= start);
+        const visible = metricKeys.filter(isShown);
+        const maxFps = Math.ceil(samples.reduce((max,sample) => Math.max(max,sample.fps ?? 0),60) / 30) * 30;
+        const width = svg.clientWidth, height = svg.clientHeight;
+        const left = 38, right = width - 48, top = 13, floor = height - 24;
+        const x = time => left + (time - start) / (stop - start) * (right - left);
+        const y = (key,value) => floor - value / (key === 'fps' ? maxFps : 100) * (floor - top);
+        const horizontal = [1,.5,0].map(ratio => {
+          const row = y('cpu',ratio * 100);
+          return '<line class="s-plot-grid" x1="' + left + '" x2="' + right + '" y1="' + row + '" y2="' + row + '"/>' +
+            '<text class="s-chart-label" x="' + (left - 6) + '" y="' + (row + 4) + '" text-anchor="end">' + ratio * 100 + (ratio === 1 ? '%' : '') + '</text>' +
+            '<text class="s-chart-label s-fps-tick" x="' + (right + 5) + '" y="' + (row + 4) + '">' + ratio * maxFps + (ratio === 1 ? ' FPS' : '') + '</text>';
+        }).join('');
+        const ticks = (width < 340 || stop-start < 4 ? [0,.5,1] : [0,.25,.5,.75,1]).map(ratio => {
+          const time = start + Math.round((stop - start) * ratio);
+          return '<text class="s-chart-label" x="' + x(time) + '" y="' + (height - 5) + '" text-anchor="middle">' + clock(time) + '</text>';
+        }).join('');
+        const paths = visible.map(key => '<g data-metric="' + key + '">' +
+          strokes(plotRuns(samples,key,x,value => y(key,value))) + '</g>').join('');
+        const hint = !visible.length ? '点击上方指标显示曲线' : !all.length ? (state.session ? '等待首次采样' : '开始检测后显示趋势') :
+          !samples.some(sample => visible.some(key => sample[key] != null)) ? '暂无有效采样' : '';
+        svg.setAttribute('viewBox','0 0 ' + width + ' ' + height);
+        svg.innerHTML = horizontal + ticks + paths + '<g data-crosshair></g>' + (hint ?
+          '<text class="s-chart-label" x="' + (left + right) / 2 + '" y="' + height / 2 + '" text-anchor="middle">' + hint + '</text>' : '');
+        const tip = svg.nextElementSibling;
+        const crosshair = svg.querySelector('[data-crosshair]');
+        function mark(sample,hover) {
+          tip.hidden = !hover;
+          if (!sample) { crosshair.replaceChildren(); return; }
+          const pos = x(sample.time);
+          crosshair.innerHTML = '<line class="s-axis-line" x1="' + pos + '" x2="' + pos + '" y1="' + top + '" y2="' + floor + '"/>' +
+            visible.filter(key => sample[key] != null).map(key => '<circle class="s-mark-point" data-metric="' + key +
+              '" cx="' + pos + '" cy="' + y(key,sample[key]) + '" r="3.5"/>').join('');
+          if (!hover) return;
+          // Compare screen positions across the two scales. Hidden values precede gaps.
+          const position = key => sample[key] == null ? Infinity : isShown(key) ? y(key,sample[key]) : floor + 1;
+          tip.innerHTML = '<time>' + clock(sample.time) + '</time>' + metricKeys.slice().sort((a,b) => position(a) - position(b))
+            .map(key => '<div data-metric="' + key + '" data-muted="' + !isShown(key) + '"><span>' + metrics[key][0] +
+              '</span><span class="s-mono">' + formatMetric(sample[key],key) + '</span></div>').join('');
+          tip.style.left = Math.max(0,Math.min(width - tip.offsetWidth,pos + 12 + tip.offsetWidth <= width ? pos + 12 : pos - tip.offsetWidth - 12)) + 'px';
         }
+        function nearest(event) {
+          const time = start + (event.clientX - svg.getBoundingClientRect().left - left) / (right - left) * (stop - start);
+          return samples.reduce((near,row) => Math.abs(row.time - time) < Math.abs(near.time - time) ? row : near);
+        }
+        mark(sampleAt(samples),false);
+        svg.onpointermove = event => { if (samples.length) mark(nearest(event),true); };
+        svg.onpointerleave = () => mark(sampleAt(samples),false);
+        svg.onclick = event => { if (samples.length) inspect(nearest(event).time); };
       }
 
       function inspect(time) {
@@ -832,9 +991,8 @@
           slider.setAttribute('aria-valuetext',clock(selected.time));
         }
         const output = main.querySelector('[data-sample-value]');
-        const compare = state.performance === 'report' ? state.compare : state.metric;
-        output.textContent = clock(selected.time) + ' · ' + metrics[compare][0] + ' ' + formatMetric(selected[compare],compare) +
-          (state.performance === 'report' ? ' · ' + (selected.fps == null ? 'FPS 缺失' : formatMetric(selected.fps,'fps')) : '') +
+        output.textContent = clock(selected.time) + ' · ' + metricKeys.map(key =>
+          metrics[key][0] + ' ' + formatMetric(selected[key],key)).join(' · ') +
           (selected.fpsMissing ? ' · ' + selected.fpsMissing : '');
         drawCharts();
       }
@@ -858,24 +1016,24 @@
         const tiles = Object.entries(metrics).map(([key,[label,unit]]) => {
           const value = latest?.[key];
           const recent = measure(minute,key);
-          return '<button type="button" class="s-metric cursor-interaction" data-metric="' + key + '" data-action="metric" aria-pressed="' + (state.metric === key) +
-            '"><span class="s-metric-name">' + label + '</span><span class="s-metric-value">' + (value == null ? '—' : value.toFixed(1) + '<small> ' + unit + '</small>') +
-            '</span><span class="s-meta">' + (key === 'ddr' && device().online && !device().ddr ? '系统未开放' : '30 秒均值 ' + formatMetric(recent.avg,key)) + '</span></button>';
+          return metricToggle(key,'<span class="s-metric-value">' + (value == null ? '—' : value.toFixed(1) + '<small> ' + unit + '</small>') +
+            '</span><span class="s-meta">' + (key === 'ddr' && device().online && !device().ddr ? '系统未开放' : '30 秒均值 ' + formatMetric(recent.avg,key)) + '</span>');
         }).join('');
-        const header = panel('<div class="s-perf-session"><div><div class="s-row">' + pill(active ? '采集中' : device().online ? '待开始' : '设备' + deviceStatus(device()),active ? 'ok' : '') +
-          '<span class="s-mono">' + clock(elapsed) + ' / ' + clock(state.duration) + '</span></div><progress class="s-progress" value="' +
-          elapsed + '" max="' + state.duration + '" aria-label="检测进度"></progress></div>' +
+        const progress = active && !state.duration ? '' : ' value="' + elapsed + '" max="' + (state.duration || 1) + '"';
+        const header = panel('<div class="s-perf-session"><div class="s-timing"><div class="s-row">' +
+          pill(active ? '采集中' : device().online ? '待开始' : '设备' + deviceStatus(device()),active ? 'ok' : '') +
+          '<time>' + clock(elapsed) + '</time><span class="s-meta">/ ' + durationLabel(state.duration) + '</span></div>' +
+          '<progress class="s-progress"' + progress + ' aria-label="检测进度"></progress></div>' +
           field('复测场景',input('scenario',state.scenario,'如：列表连续滚动','maxlength="160"' + (disabled ? ' disabled' : ''))) +
           field('检测时长',select('duration',durationOptions,state.duration,disabled)) +
           button('capture',active ? '停止并生成报告' : '开始检测','s-primary',device().online ? '' : 'disabled') + '</div>');
         const visibleSamples = state.range === 'recent' ? minute : samples;
         const quality = Object.keys(metrics).filter((key) => latest?.[key] != null).length;
         const coverage = '<div class="s-live-footer s-row s-between s-meta"><span>每 2 秒采样 · ' + samples.length + ' 轮 · 有效指标 ' +
-          quality + ' / 5</span><span class="s-safe-wrap">前台窗口 ' + esc(latest?.app ?? '—') + '</span></div>';
-        const trend = panel('<div class="s-card-head s-row s-between"><div><h2>' + metrics[state.metric][0] + '趋势</h2><p class="s-meta">' +
-          metrics[state.metric][3] + ' · ' + metrics[state.metric][1] + '</p></div>' +
+          quality + ' / 5</span><span class="s-safe-wrap">设备主屏 FPS · 前台应用 ' + esc(latest?.app ?? '—') + '</span></div>';
+        const trend = panel('<div class="s-card-head s-row s-between"><h2>性能趋势</h2>' +
           switcher('range',[['all','全程'],['recent','近 30 秒']],state.range) + '</div>' +
-          chartSvg('s-live-chart',state.metric) + sampleControl(visibleSamples) + coverage);
+          chartSvg('s-live-chart') + sampleControl(visibleSamples) + coverage);
         return '<div class="s-page-grid">' + header + '<div class="s-metrics" role="group" aria-label="选择趋势指标">' + tiles +
           '</div>' + trend + '</div>';
       }
@@ -885,7 +1043,16 @@
         if (!report) return empty('暂无检测报告','完成一次实时检测后，报告会出现在这里。');
         const samples = report.samples;
         const fps = measure(samples,'fps');
-        const resource = measure(samples,state.compare);
+        const fpsSource = report.legacy ? '前台窗口' : '主屏';
+        const cards = metricKeys.map(key => {
+          const stat = measure(samples,key);
+          const extreme = key === 'fps' ? stat.min : stat.max;
+          const label = (key === 'fps' ? '最低 ' : '峰值 ') + formatMetric(extreme?.[key],key);
+          const time = extreme ? clock(extreme.time) : '—';
+          return '<div>' + metricToggle(key) + button('jump','<span>' + label + '<br><time>' + time + '</time></span>','s-plain',
+            'data-series="' + key + '" aria-label="' + metrics[key][0] + label + '，' + time + '" ' +
+            (extreme ? 'data-time="' + extreme.time + '"' : 'disabled')) + '</div>';
+        }).join('');
         const rows = Object.keys(metrics).map((key) => {
           const stats = measure(samples,key);
           return '<tr><th scope="row">' + metrics[key][0] + '</th><td>' + formatMetric(stats.avg,key) + '</td><td>' +
@@ -898,12 +1065,11 @@
           button('export',icon('download','↓') + '导出报告','s-primary','aria-expanded="' + state.exportOpen + '" aria-controls="s-report-export"') + '</div></div>';
         const jump = (sample,label) => sample ? button('jump',label + ' ' + clock(sample.time),'s-plain','data-time="' + sample.time + '"') : '';
         const facts = '<dl class="s-report-facts" aria-label="报告摘要">' +
-          [['平均 FPS',formatMetric(fps.avg,'fps')],['最低采样',formatMetric(fps.min?.fps,'fps')],['有效 FPS',fps.count + ' / ' + samples.length]]
+          [[fpsSource + '平均 FPS',formatMetric(fps.avg,'fps')],['最低采样',formatMetric(fps.min?.fps,'fps')],['有效 FPS',fps.count + ' / ' + samples.length]]
             .map(([label,value]) => '<div class="s-report-fact"><dt class="s-meta">' + label + '</dt><dd class="s-mono">' + value + '</dd></div>').join('') + '</dl>';
-        const trend = panel('<div class="s-card-head s-row s-between"><h2>全程趋势</h2>' + field('对照指标',select('compare',metricChoices,state.compare),'s-field-inline') + '</div>' +
-          '<div class="s-row s-between"><h3>前台 FPS</h3>' + jump(fps.min,'最低') + '</div>' + chartSvg('s-fps-chart','fps','s-compact') +
-          '<div class="s-row s-between"><h3>' + metrics[state.compare][0] + ' <span class="s-meta">%</span></h3>' + jump(resource.max,'峰值') + '</div>' +
-          chartSvg('s-compare-chart',state.compare,'s-compact') + sampleControl(samples),'s-report-trend');
+        const trend = panel('<div class="s-row s-between"><h2>全程趋势</h2><span class="s-meta">点击指标显隐曲线，点击数值定位采样点</span></div>' +
+          '<div class="s-metrics s-report-metrics" role="group" aria-label="报告趋势指标">' + cards + '</div>' +
+          chartSvg('s-report-chart') + sampleControl(samples),'s-report-trend');
         const gapList = samples.filter((row) => row.fpsMissing).map((row) => '<li><span>' + row.fpsMissing + '</span>' + jump(row, '定位') + '</li>').join('');
         const windows = [];
         for (const sample of samples) {
@@ -923,7 +1089,8 @@
           '</div><textarea class="s-input s-export-text" data-export-text readonly aria-label="报告内容">' + esc(reportText(report)) + '</textarea></div>') : '<span id="s-report-export" hidden></span>';
         const statsTable = '<section><h3>全程统计</h3><table class="s-stat-table"><thead><tr><th scope="col">指标</th><th scope="col">均值</th>' +
           '<th scope="col">最低</th><th scope="col">峰值</th><th scope="col">有效轮次</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-          '<p class="s-note">FPS 由前台窗口新增的 UI 渲染帧与实际采样间隔计算。</p></section>';
+          '<p class="s-note">' + (report.legacy ? '此历史报告按前台窗口新增的 UI 渲染帧计算 FPS。' :
+            '主屏 FPS 按 SurfaceFlinger 主屏帧计数增量和实际采样间隔计算。画面未更新时为 0，无法读取时为 —。') + '</p></section>';
         const expanded = main.querySelector('[data-report-details]')?.open;
         const reportDetails = '<details class="s-panel s-pad s-report-details" data-report-details' + (expanded ? ' open' : '') +
           '><summary class="cursor-interaction">报告明细</summary><div class="s-page-grid s-chart-grid">' + statsTable + notes + '</div></details>';
@@ -938,6 +1105,7 @@
         }
         return ['# 性能检测报告','', '- 设备：' + device().name + ' · ' + device().os,
           '- 场景：' + (report.scenario || '未命名检测'), '- 记录：' + report.name + ' · ' + report.reason,
+          '- FPS 来源：' + (report.legacy ? '前台窗口 UI 渲染帧' : 'SurfaceFlinger 主屏帧计数'),
           '- 采样：' + report.samples.length + ' 轮','', ...Object.keys(metrics).map((key) =>
             '- ' + metrics[key][0] + ' 均值：' + formatMetric(measure(report.samples,key).avg,key))].join('\n');
       }
@@ -951,6 +1119,7 @@
         const report = { ...session, id: 'run-' + Date.now(), reason, name: timestamp() };
         state.reports.unshift(report);
         state.report = report.id;
+        state.hidden.report.clear();
         state.sample = null;
         addTask('性能检测报告',reason + ' · ' + report.samples.length + ' 轮');
         return true;
@@ -971,7 +1140,7 @@
         state.timer = setInterval(() => {
           const session = state.session;
           session.samples.push(makeSample(session.samples.length + 1,session.device));
-          if (session.samples.length * 2 >= session.duration) {
+          if (session.duration && session.samples.length * 2 >= session.duration) {
             finishCapture('检测完成');
             if (state.page === 'performance') state.performance = 'report';
             notify('检测完成，报告已生成。');
@@ -1000,7 +1169,8 @@
 
       const demoFolders = [
         '/sdcard', '/sdcard/DCIM', '/sdcard/DCIM/Camera', '/sdcard/Documents',
-        '/sdcard/Download', '/sdcard/Download/Logs', '/sdcard/Download/共享文件',
+        '/sdcard/Download', '/sdcard/Download/APK', '/sdcard/Download/Logs',
+        '/sdcard/Download/测试报告', '/sdcard/Download/共享文件',
         '/sdcard/Movies', '/sdcard/Music', '/sdcard/Pictures', '/sdcard/Pictures/Screenshots',
       ];
       const demoFiles = [
@@ -1009,40 +1179,61 @@
       ];
       const parentFolder = path => path.slice(0,path.lastIndexOf('/'));
 
-      function updatePickLabel(path) {
+      const places = [
+        ['/sdcard','内部存储','device'], ['/sdcard/Download','下载','download'],
+        ['/sdcard/Documents','文档','file'], ['/sdcard/Pictures','图片','pictures'],
+        ['/sdcard/DCIM/Camera','相机','camera'], ['/sdcard/Movies','视频','movies'], ['/sdcard/Music','音乐','music'],
+      ];
+      const folderGlyph = '<svg class="s-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#D89A2D" d="M1 6q0-2 2-2h6l3 3h9q2 0 2 2v9q0 2-2 2H3q-2 0-2-2z"/><path fill="#FFD473" d="M1 9h22v9q0 2-2 2H3q-2 0-2-2z"/></svg>';
+      let picker;
+      function pickPath(path) {
+        picker.selected = path;
+        modal.querySelector('[data-picked]').textContent = path;
         modal.querySelector('[data-action="accept-folder"]').textContent =
-          '选择 ' + sourceName(path) + (path.endsWith('/') ? ' 目录' : '');
+          path === picker.path + '/' ? '选择此目录' : path.endsWith('/') ? '选择目录' : '选择文件';
       }
 
-      function showFolder(path, selectedFile = '') {
-        const current = modal.querySelector('[data-current-folder]');
-        const previous = current.textContent;
-        current.textContent = path + '/';
-        const selection = selectedFile || (parentFolder(previous.slice(0,-1)) === path ? previous : current.textContent);
+      function showFolder(path, selectedFile = '', offset = 0) {
+        if (!demoFolders.includes(path)) return;
+        if (offset) picker.index += offset;
+        else if (picker.path !== path) picker.history.splice(++picker.index,Infinity,path);
+        picker.path = path;
+        const placesBar = modal.querySelector('.s-places');
+        for (const item of placesBar.querySelectorAll('[data-path]')) {
+          const active = item.dataset.path === path || (item.dataset.path !== '/sdcard' && path.startsWith(item.dataset.path + '/'));
+          if (active) item.setAttribute('aria-current','location');
+          else item.removeAttribute('aria-current');
+        }
+        modal.querySelector('[data-offset="-1"]').disabled = picker.index === 0;
+        modal.querySelector('[data-offset="1"]').disabled = picker.index === picker.history.length - 1;
         const up = modal.querySelector('[data-folder-up]');
         up.dataset.path = parentFolder(path);
         up.disabled = path === '/sdcard';
-        const list = modal.querySelector('[data-folder-list]');
-        const row = value => {
-          const isFolder = value.endsWith('/');
-          const isCurrent = value === current.textContent;
-          const name = esc(sourceName(value));
-          const open = isFolder && !isCurrent ? button('view-folder','打开','s-plain',
-            'data-path="' + esc(value.slice(0,-1)) + '" aria-label="打开 ' + name + ' 目录"') : '';
-          return '<div class="s-path-row"><label class="cursor-interaction">' +
-            '<input type="radio" name="s-picker-path" value="' + esc(value) + '"' + (value === selection ? ' checked' : '') + '>' +
-            (isFolder ? icon('folder','▱') : icon('file-text','▤')) + '<span>' + (isCurrent ? '当前目录' : name) + '</span>' +
-            '</label>' + open + '</div>';
-        };
+        const crumbs = modal.querySelector('.s-crumbs');
+        const parts = path.slice(1).split('/');
+        crumbs.innerHTML = parts.map((part,i) => button('view-folder',i ? esc(part) : '内部存储','s-plain',
+          'data-path="/' + esc(parts.slice(0,i+1).join('/')) + '"')).join(glyph('next'));
+        crumbs.scrollLeft = crumbs.scrollWidth;
         const receiving = state.filesView === 'receive';
-        const folders = demoFolders.filter(folder => parentFolder(folder) === path).map(folder => row(folder + '/'));
-        const files = receiving ? demoFiles.filter(file => parentFolder(file) === path).map(row) : [];
-        const entries = folders.concat(files).join('');
-        list.innerHTML = row(current.textContent) + (entries || '<p class="s-empty">' + (receiving ? '目录为空' : '没有子目录') + '</p>');
+        const entries = [...demoFolders,...(receiving ? demoFiles : [])].filter(entry => parentFolder(entry) === path);
+        const list = modal.querySelector('[data-folder-list]');
+        list.innerHTML = entries.map(entry => {
+          const folder = demoFolders.includes(entry);
+          const name = esc(sourceName(entry));
+          const value = esc(entry + (folder ? '/' : ''));
+          const type = folder ? '文件夹' : entry.endsWith('.png') ? 'PNG 图片' : '文本文件';
+          const open = folder ? button('view-folder',glyph('next'),'s-plain s-square',
+            'data-path="' + esc(entry) + '" title="打开 ' + name + '" aria-label="打开 ' + name + '"') : '';
+          return '<div class="s-path-row"><label><input type="radio" name="s-picker-path" value="' + value + '"' +
+            (entry === selectedFile ? ' checked' : '') + '><span class="s-inline">' +
+            (folder ? folderGlyph : glyph(entry.endsWith('.png') ? 'pictures' : 'file')) + name +
+            '</span><span class="s-meta">' + type + '</span></label>' + open + '</div>';
+        }).join('') || '<div class="s-empty"><strong>' + (receiving ? '此目录为空' : '没有子目录') + '</strong>可以直接选择此目录</div>';
+        modal.querySelector('[data-item-count]').textContent = entries.length + ' 项';
+        pickPath(selectedFile || path + '/');
         list.scrollTop = 0;
-        updatePickLabel(selection);
-        updateIcons();
-        list.querySelector('input:checked').focus();
+        list.querySelector('input:checked')?.scrollIntoView({block:'nearest'});
+        (list.querySelector('input:checked') ?? list).focus({preventScroll:true});
       }
 
       function browseFolder() {
@@ -1053,13 +1244,21 @@
         const start = demoFolders.includes(directory) ? directory : '/sdcard';
         const fallback = directory && directory !== start
           ? '<p class="s-meta">输入的路径未收录在示例目录中，已打开内部存储。</p>' : '';
+        picker = { history: [], index: -1 };
+        const direction = (id,title,attrs) => button('view-folder',glyph(id),'s-plain s-square',
+          'title="' + title + '" aria-label="' + title + '" ' + attrs);
         openDialog(receiving ? '选择设备文件或目录' : '选择设备目标目录',
-          '<p class="s-meta">' + esc(device().name) + ' · 内部存储</p>' + fallback +
-          '<div class="s-row s-between"><strong class="s-mono s-safe-wrap" data-current-folder role="status"></strong>' +
-          button('view-folder',icon('arrow-up','↑') + '上一级','s-plain','data-folder-up') + '</div>' +
-          '<div class="s-folder-list" data-folder-list role="group" aria-label="' + (receiving ? '文件或目录' : '子目录') + '"></div>' +
-          '<div class="s-row s-folder-actions">' + button('close-modal','取消') +
-          button('accept-folder','选择','s-primary') + '</div>');
+          '<div class="s-picker"><div class="s-meta s-row"><span class="s-dot"></span>' +
+          esc([device().name,device().link,device().serial].join(' · ')) + '</div>' + fallback +
+          '<div class="s-place-bar">' + direction('back','后退','data-offset="-1"') + direction('forward','前进','data-offset="1"') +
+          direction('up','上一级','data-folder-up') + '<nav class="s-crumbs" aria-label="当前位置"></nav></div>' +
+          '<div class="s-explorer"><nav class="s-places" aria-label="常用位置"><span class="s-caption">常用位置</span>' +
+          places.map(([path,label,id]) => button('view-folder',glyph(id) + label,'s-plain','data-path="' + path + '"')).join('') +
+          '</nav><div class="s-folder-pane"><div class="s-folder-head s-meta"><span>名称</span><span>类型</span></div>' +
+          '<div class="s-folder-list" tabindex="-1" data-folder-list role="group" aria-label="' + (receiving ? '文件或目录' : '子目录') + '"></div>' +
+          '<div class="s-folder-hint s-meta"><span data-item-count></span><span>单击选择，双击打开文件夹</span></div></div></div>' +
+          '<div class="s-folder-actions"><div class="s-picked"><span class="s-meta">已选路径</span><strong class="s-mono" data-picked role="status"></strong></div>' +
+          button('close-modal','取消') + button('accept-folder','选择此目录','s-primary') + '</div></div>');
         showFolder(start,selectedFile);
       }
 
@@ -1121,34 +1320,102 @@
       }
 
       function appsPage() {
-        if (!device().online) return empty('设备' + deviceStatus(device()),'连接在线设备后查看应用和界面测试。');
-        if (state.appsView === 'list') return panel('<div class="s-card-head s-row s-between"><h2>设备应用</h2>' +
+        if (!device().online) return empty('设备' + deviceStatus(device()),'连接在线设备后查看设备应用。');
+        return panel('<div class="s-card-head s-row s-between"><h2>设备应用</h2>' +
           button('install','安装示例 APK','s-primary') + '</div><div class="s-form">' +
           field('搜索应用',input('appQuery',state.appQuery,'输入应用名称或包名')) + '<div id="s-app-list"></div></div>');
-        const nodes = ['商品列表','加入购物车','购物车'];
-        const steps = state.qaSteps.map((step,index) => '<li><span><strong>' + (index + 1) + '.</strong> ' + esc(step) + '</span>' +
-          button('remove-step','移除','s-plain','data-index="' + index + '"') + '</li>').join('');
-        const tree = panel('<div class="s-card-head s-row s-between"><h2>控件树</h2>' + button('read-tree','读取控件树','s-primary') + '</div>' +
-          (state.qaLoaded ? '<div class="s-form">' + field('节点',select('qaNode',nodes.map((node) => [node,node]),state.qaNode)) +
-            details([['前台应用','com.demo.catalog'],['资源 ID','com.demo.catalog:id/' + ['product_list','add_to_cart','cart'][nodes.indexOf(state.qaNode)]]]) +
-            '</div>' : '<p class="s-note">读取后可选择控件，添加点击或可见性断言。</p>'));
-        const flow = panel('<h2>测试步骤</h2><div class="s-form"><div class="s-row s-field-actions">' +
-          field('操作',select('qaAction',['点击','断言可见','截图','导出 Logcat'].map((label) => [label,label]),state.qaAction)) +
-          button('add-step','添加步骤','','data-ready="step"' + (state.qaLoaded || ['截图','导出 Logcat'].includes(state.qaAction) ? '' : ' disabled')) +
-          '</div>' + (steps ? '<ol class="s-list">' + steps + '</ol>' : '<p class="s-note">暂无测试步骤。</p>') +
-          button('run-qa','运行步骤','s-primary',steps ? '' : 'disabled') +
-          (state.qaResult ? '<p class="s-note" role="status">' + esc(state.qaResult) + '</p>' : '') + '</div>');
-        return '<div class="s-page-grid s-two">' + tree + flow + '</div>';
+      }
+
+      const qaNodes = [
+        ['示例商城','root','FrameLayout',0], ['搜索商品','search','EditText',1],
+        ['商品列表','product_list','RecyclerView',1], ['无线耳机','product_title','TextView',2],
+        ['加入购物车','add_to_cart','Button',2], ['购物车','cart','Button',1], ['结算','checkout','Button',1],
+      ];
+      const qaActions = ['点击','断言可见','点击（手动定位）','断言可见（手动定位）','启动应用','输入文本','返回','向上滑动','向下滑动','截图','导出 Logcat'];
+      const needsNode = action => action.startsWith('点击') || action.startsWith('断言');
+      function qaDraftError() {
+        const value = state.qaValue.trim();
+        if (needsNode(state.qaAction) && !value) return '请选择或填写目标控件';
+        if (state.qaAction === '启动应用' && !/^[a-zA-Z]\w*(\.\w+)+$/.test(value)) return '请输入应用包名';
+        if (state.qaAction === '输入文本' && (!value || /[^ -~]/.test(state.qaValue))) return '请输入可打印的 ASCII 文本';
+        return '';
+      }
+      function renderNodes() {
+        const q = state.qaQuery.trim().toLowerCase();
+        const rows = qaNodes.map(([name,id,type,depth],i) => {
+          if (!(name + ' com.demo.catalog:id/' + id + ' ' + type).toLowerCase().includes(q)) return '';
+          return button('qa-node','<span>' + name + ' <span class="s-meta s-node-kind">' + type + '</span></span><span class="s-meta s-mono">' + id + '</span>',
+            's-qa-node','data-index="' + i + '" style="--depth:' + depth + '" aria-pressed="' + (i === state.qaNode) + '"');
+        }).filter(Boolean);
+        main.querySelector('[data-nodes]').innerHTML = rows.join('') || '<p class="s-empty">没有匹配的控件</p>';
+        main.querySelector('[data-node-count]').textContent = (q ? rows.length + ' / ' : '') + qaNodes.length;
+      }
+      function qaPage() {
+        if (!device().online) return empty('设备' + deviceStatus(device()),'连接在线设备后读取控件并编排测试步骤。');
+        const { qaLoaded, qaAction, qaSteps, qaValue, qaTimer } = state;
+        const node = qaNodes[state.qaNode];
+        const blank = (symbol,title,hint,center) => '<div class="s-empty' + (center ? ' is-centered' : '') + '">' + glyph(symbol) +
+          '<strong>' + title + '</strong><p>' + hint + '</p></div>';
+        const tree = panel('<div class="s-row s-between"><div class="s-row"><h2>控件树</h2>' +
+          (qaLoaded ? '<span class="s-pill" data-node-count></span>' : '') + '</div>' +
+          button('read-tree',qaLoaded ? '重新读取' : '读取控件树','s-primary') + '</div><div class="s-qa-body">' +
+          (qaLoaded ? input('qaQuery',state.qaQuery,'查找文本、资源 ID、描述或控件类型','aria-label="查找控件"') +
+            '<div class="s-qa-list" data-nodes></div>' : blank('tree','尚未读取控件','读取后可选择当前画面中的控件',true)) +
+          '</div><div class="s-row s-qa-foot"><span class="s-meta">' +
+          (node ? node[0] + ' · com.demo.catalog:id/' + node[1] : '未选择控件') + '</span></div>','s-qa-card');
+        const selector = needsNode(qaAction);
+        const showTarget = selector && (qaLoaded || qaAction.includes('手动定位'));
+        const valueHint = showTarget ? ['目标控件','选择控件，或输入文本、资源 ID 或描述'] :
+          qaAction === '启动应用' ? ['应用包名','例如 com.android.settings'] : qaAction === '输入文本' ? ['要输入的文本','可打印的 ASCII 文本'] : null;
+        const fields = valueHint ? field(valueHint[0],input('qaValue',qaValue,valueHint[1])) +
+          '<span data-qa-error class="s-invalid" role="alert">' + (qaValue ? qaDraftError() : '') + '</span>' +
+          (selector ? '<label class="s-row s-check"><input type="checkbox" data-field="qaRetry"' +
+            (state.qaRetry ? ' checked' : '') + '>找不到控件时滚动一次，再查找</label>' : '') : '';
+        const rows = qaSteps.map((step,i) => {
+          const move = (action,label,symbol,disabled) => button(action,symbol,'s-plain s-square',
+            'data-index="' + i + '" title="' + label + '" aria-label="' + label + '第 ' + (i+1) + ' 步"' + (disabled ? ' disabled' : ''));
+          return '<div class="s-qa-step"><span>' + (i+1) + '. ' + esc(step.name) +
+            (step.retry ? '<br><span class="s-meta">未找到时滚动重试</span>' : '') + '</span><div class="s-row">' +
+            move('step-up','上移','↑',i === 0) + move('step-down','下移','↓',i === qaSteps.length-1) + move('remove-step','移除','×') + '</div></div>';
+        }).join('');
+        const plan = panel('<div class="s-row"><h2>测试步骤</h2>' + pill(qaSteps.length) + '</div><div class="s-qa-body">' +
+          '<div class="s-qa-editor"><label>操作' + select('qaAction',qaActions.map(name => [name,name]),qaAction) + '</label>' +
+          button('add-step','添加步骤','','data-ready="step"' + (qaDraftError() ? ' disabled' : '')) + '</div>' + fields +
+          (rows ? '<div class="s-qa-list" data-steps>' + rows + '</div>' :
+            blank('tasks','暂无测试步骤',selector && !showTarget ? '选择控件后，在此添加操作' : '点击「添加步骤」加入当前操作',!fields)) +
+          '</div><div class="s-row s-qa-foot"><span class="s-meta" role="status">' +
+          esc(state.qaResult || (qaSteps.length ? '已编排 ' + qaSteps.length + ' 步' : '等待添加步骤')) + '</span>' +
+          (qaTimer ? button('cancel-qa','取消运行') : button('run-qa','运行步骤','s-primary',rows ? '' : 'disabled')) + '</div>','s-qa-card');
+        return '<div class="s-qa">' + tree + plan + '</div>';
+      }
+
+      const shellPresets = [
+        ['getprop ro.build.version.release','Android 版本'], ['df -h /data','存储空间'],
+        ['dumpsys activity top','前台应用'], ['getprop ro.product.model','设备型号'],
+        ['getprop ro.build.version.sdk','API 级别'], ['wm size','屏幕分辨率'], ['wm density','屏幕密度'],
+        ['dumpsys battery','电池状态'], ['dumpsys cpuinfo','CPU 占用'], ['cat /proc/meminfo','内存概况'],
+        ['pm list packages -3','第三方应用'], ['pm list packages -s','系统应用'], ['uptime','运行时长'],
+      ];
+      function rankedPresets() {
+        const counts = state.usage[device().serial];
+        const count = (entries,cmd) => Number(entries?.[cmd]) || 0;
+        const total = cmd => Object.values(state.usage).reduce((sum,entries) => sum + count(entries,cmd),0);
+        return shellPresets.slice().sort(([a],[b]) => count(counts,b) - count(counts,a) || total(b) - total(a));
+      }
+      function choosePreset(command) {
+        if (!shellPresets.some(([cmd]) => cmd === command)) return;
+        const counts = state.usage[device().serial] ??= {};
+        counts[command] = (Number(counts[command]) || 0) + 1;
+        state.command = command;
+        storeView();
       }
 
       function shellPage() {
         const history = state.history[state.device] ?? [];
         return panel('<div class="s-card-head s-row s-between"><h2>ADB Shell</h2><div class="s-row">' +
           button('logcat','导出 Logcat','s-plain',device().online ? '' : 'disabled') + button('clear-log','清空输出','s-plain') +
-          '</div></div><div class="s-form"><div class="s-row">' +
-          button('template','Android 版本','s-plain','data-command="getprop ro.build.version.release"') +
-          button('template','存储空间','s-plain','data-command="df -h /data"') +
-          button('template','前台应用','s-plain','data-command="dumpsys activity top"') + '</div>' +
+          '</div></div><div class="s-form">' +
+          field('常用命令',select('presetCommand',[['','选择命令填入下方输入框'],...rankedPresets().map(([cmd,name]) => [cmd,name + '  ·  ' + cmd])],'')) +
           '<pre class="s-log" aria-label="命令输出" aria-live="polite">' + esc(state.log[state.device] || '等待输入命令。') + '</pre>' +
           '<div class="s-command-entry">' +
           field('设备命令',input('command',state.command,'getprop ro.build.version.release','maxlength="1024"')) +
@@ -1161,7 +1428,7 @@
           title: session.recording ? '镜像与录屏' : '屏幕镜像', detail: presets[session.preset][0] + ' · ' + presets[session.preset][1], device: devices[key].name,
           key, page: 'mirror',
         }));
-        if (state.session) mirrors.push({ title: '性能检测', detail: clock(state.session.samples.at(-1)?.time ?? 0) + ' / ' + clock(state.session.duration), device: devices[state.session.device].name, key: state.session.device, page: 'performance' });
+        if (state.session) mirrors.push({ title: '性能检测', detail: clock(state.session.samples.at(-1)?.time ?? 0) + ' / ' + durationLabel(state.session.duration), device: devices[state.session.device].name, key: state.session.device, page: 'performance' });
         return mirrors;
       }
 
@@ -1247,10 +1514,11 @@
           state.page === 'performance' ? state.performance : '',
           state.page === 'files' ? state.filesView : '',
           state.page === 'tasks' ? state.taskFilter : '',
-          state.page === 'apps' ? state.appsView : '',
         ].join(':');
         const previousWorkspace = main.querySelector('.s-workspace');
         const scrollTop = previousWorkspace?.dataset.view === viewKey ? previousWorkspace.scrollTop : 0;
+        const previousNodes = previousWorkspace?.querySelector('[data-nodes]');
+        const previousSteps = previousWorkspace?.querySelector('[data-steps]');
         const focusAttrs = ['action','device','field','metric','preset','switch','value','key','index','package','time','command','target'];
         const focusSelector = focusAttrs.filter((key) => focused?.dataset?.[key] != null)
           .map((key) => '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]').join('');
@@ -1259,15 +1527,26 @@
         applyGlassAmount();
         renderRail();
         const view = { mirror: mirrorPage, performance: () => state.performance === 'live' ? livePage() : reportPage(),
-          files: filesPage, apps: appsPage, shell: shellPage, tasks: tasksPage, settings: settingsPage };
+          files: filesPage, qa: qaPage, apps: appsPage, shell: shellPage, tasks: tasksPage, settings: settingsPage };
         main.innerHTML = pageHeader() + '<div class="s-workspace" data-view="' + viewKey + '">' + view[state.page]() +
           '</div><p class="s-toast" role="status"' + (state.message ? '' : ' hidden') + '>' + esc(state.message) + '</p>';
         if (fullscreen.open) {
           fullscreenSurface.innerHTML = mirrorViewport(mirror(),device().online,true) +
             '<p class="s-fullscreen-notice" role="status"' + (state.message ? '' : ' hidden') + '>' + esc(state.message) + '</p>';
         }
-        if (state.page === 'apps' && state.appsView === 'list' && device().online) appList();
+        if (state.page === 'apps' && device().online) appList();
+        if (state.page === 'qa' && device().online) {
+          if (state.qaLoaded) {
+            renderNodes();
+            main.querySelector('[data-nodes]').scrollTop = previousNodes?.scrollTop ?? 0;
+          }
+          const steps = main.querySelector('[data-steps]');
+          if (steps) steps.scrollTop = focused?.dataset?.action === 'add-step' ? steps.scrollHeight : previousSteps?.scrollTop ?? 0;
+          if (state.qaTimer) main.querySelectorAll('.s-qa-body :is(input,select,button),[data-action="read-tree"]').forEach(item => item.disabled = true);
+        }
         if (state.page === 'performance') {
+          if (state.performance === 'report' && state.sample == null) state.sample = measure(currentSamples(),'fps').min?.time;
+          if (state.performance === 'live' && state.range === 'recent' && state.sample < (currentSamples().at(-1)?.time ?? 0) - 30) state.sample = null;
           if (main.querySelector('[data-sample-value]')) inspect(state.sample);
           else drawCharts();
         }
@@ -1284,10 +1563,11 @@
         Object.assign(state,fileDrafts.get(key) ?? { files: [], folder: '/sdcard/Download/', remote: '/sdcard/Download/demo.log' });
         state.report = null;
         state.sample = null;
+        state.hidden.report.clear();
+        state.hidden.live.clear();
         state.exportOpen = false;
-        state.qaLoaded = false;
-        state.qaResult = '';
-        state.qaSteps = [];
+        clearTimeout(state.qaTimer);
+        Object.assign(state,{qaLoaded:false, qaResult:'', qaSteps:[], qaNode:null, qaQuery:'', qaValue:'', qaFolder:'', qaTimer:null});
         state.command = '';
         state.message = saved ? '上一台设备的检测已保存为提前结束报告。' : '';
       }
@@ -1397,6 +1677,16 @@
           'getprop ro.build.version.release': device().os.replace('Android ',''),
           'df -h /data': 'Filesystem       Size  Used Avail Use% Mounted on\n/dev/block/dm-4   98G   34G   64G  35% /data',
           'dumpsys activity top': 'ACTIVITY com.demo.catalog/.MainActivity',
+          'getprop ro.product.model': device().name,
+          'getprop ro.build.version.sdk': String(({12:31,13:33,14:34,15:35})[device().os.split(' ')[1]] ?? '—'),
+          'wm size': 'Physical size: 1080x2400',
+          'wm density': 'Physical density: 420',
+          'dumpsys battery': 'level: 82\nstatus: 2\ntemperature: 286',
+          'dumpsys cpuinfo': '12% com.demo.catalog\n6% system_server\n3% surfaceflinger',
+          'cat /proc/meminfo': 'MemTotal: 8056832 kB\nMemAvailable: 2247860 kB\nCached: 1484420 kB',
+          'pm list packages -3': appRows().filter(app => app.package.startsWith('com.demo.')).map(app => 'package:' + app.package).join('\n'),
+          'pm list packages -s': 'package:android\npackage:com.android.settings\npackage:com.android.systemui',
+          'uptime': 'up 2 days, 03:26, load average: 0.82, 0.73, 0.61',
         };
         state.log[state.device] = [state.log[state.device], '$ ' + command + '\n' + (output[command] ?? '已记录命令。此示例没有对应输出。')].filter(Boolean).join('\n\n');
         state.history[state.device] = [command,...(state.history[state.device] ?? []).filter((entry) => entry !== command)].slice(0,10);
@@ -1432,7 +1722,22 @@
       function handleAction(control) {
         const data = control.dataset;
         const profile = mirror();
+        function moveStep(delta) {
+          const i = Number(data.index);
+          state.qaSteps.splice(i + delta,0,state.qaSteps.splice(i,1)[0]);
+          state.qaResult = '';
+        }
+        function runSteps() {
+          state.qaResult = '正在模拟运行…';
+          state.qaTimer = setTimeout(() => {
+            state.qaTimer = null;
+            state.qaResult = '模拟完成 · ' + state.qaSteps.length + ' 步通过';
+            addTask('界面测试',state.qaResult + ' · ' + state.qaFolder);
+            if (state.page === 'qa' || state.page === 'tasks') render();
+          },1200);
+        }
         const actions = {
+          'toggle-rail': () => { state.folded = !state.folded; },
           scan: () => notify('扫描完成 · ' + Object.values(devices).filter((entry) => entry.online).length + ' 台设备在线。'),
           'device-picker': devicePicker,
           connect: connectDialog,
@@ -1470,8 +1775,12 @@
           },
           'go-tasks': () => { state.page = 'tasks'; state.taskFilter = 'all'; },
           capture: toggleCapture,
-          metric: () => { state.metric = data.metric; },
+          metric: () => {
+            const hidden = state.hidden[state.performance];
+            if (!hidden.delete(data.metric)) hidden.add(data.metric);
+          },
           jump: () => {
+            if (data.series && state.hidden.report.delete(data.series)) render();
             inspect(Number(data.time));
             if (!control.closest('[data-report-details]')) return;
             const workspace = main.querySelector('.s-workspace');
@@ -1487,9 +1796,12 @@
           },
           'pick-files': () => main.querySelector('[data-field="file-picker"]').click(),
           'browse-folder': browseFolder,
-          'view-folder': () => showFolder(data.path),
+          'view-folder': () => {
+            const offset = Number(data.offset || 0);
+            showFolder(offset ? picker.history[picker.index + offset] : data.path,'',offset);
+          },
           'accept-folder': () => {
-            state[state.filesView === 'receive' ? 'remote' : 'folder'] = modal.querySelector('input[name="s-picker-path"]:checked').value;
+            state[state.filesView === 'receive' ? 'remote' : 'folder'] = picker.selected;
             modal.close();
           },
           'sample-file': () => queueFiles([{ name: 'sample-session.log', size: 18432 }]),
@@ -1518,16 +1830,34 @@
             modal.close();
             notify('应用已从演示设备移除。');
           },
-          'read-tree': () => { state.qaLoaded = true; },
-          'add-step': () => state.qaSteps.push(state.qaAction + (['截图','导出 Logcat'].includes(state.qaAction) ? '' : ' · ' + state.qaNode)),
-          'remove-step': () => state.qaSteps.splice(Number(data.index),1),
-          'run-qa': () => {
-            state.qaResult = '演示运行完成 · ' + state.qaSteps.length + ' 个步骤通过';
-            addTask('界面测试',state.qaResult);
+          'read-tree': () => {
+            state.qaLoaded = true;
+            state.qaQuery = '';
+            state.qaNode = null;
+            if (needsNode(state.qaAction)) state.qaValue = '';
           },
+          'qa-node': () => {
+            state.qaNode = Number(data.index);
+            if (!needsNode(state.qaAction)) state.qaAction = '点击';
+            state.qaValue = qaNodes[state.qaNode][0];
+          },
+          'add-step': () => {
+            if (qaDraftError()) return;
+            state.qaResult = '';
+            state.qaSteps.push({name: state.qaAction + (state.qaValue ? ' · ' + state.qaValue : ''), retry: needsNode(state.qaAction) && state.qaRetry});
+          },
+          'step-up': () => moveStep(-1),
+          'step-down': () => moveStep(1),
+          'remove-step': () => { state.qaSteps.splice(Number(data.index),1); state.qaResult = ''; },
+          'run-qa': () => {
+            if (state.qaFolder) runSteps();
+            else openDialog('选择结果目录','<p class="s-meta">示例结果目录</p><p class="s-mono">Documents / Mirror Studio / UI Tests</p>' +
+              '<p class="s-note">本次仅模拟运行，不会写入文件或操作设备。</p>','accept-qa','选择并运行');
+          },
+          'accept-qa': () => { modal.close(); state.qaFolder = 'Documents / Mirror Studio / UI Tests'; runSteps(); },
+          'cancel-qa': () => { clearTimeout(state.qaTimer); state.qaTimer = null; state.qaResult = '已取消运行'; },
           logcat: () => { addTask('Logcat 已导出','device-logcat.txt'); notify('Logcat 已加入任务中心。'); },
           'clear-log': () => { state.log[state.device] = ''; },
-          template: () => { state.command = data.command; },
           'run-command': () => {
             if (!device().online || !state.command.trim()) return;
             openDialog('运行设备命令','<p>目标设备：' + esc(device().name) + '</p><pre class="s-log">' + esc(state.command.trim()) + '</pre>','accept-command','确认运行');
@@ -1585,7 +1915,7 @@
           setDevice(data.device);
           modal.close();
         } else if (data.switch) {
-          const key = { perf: 'performance', range: 'range', files: 'filesView', apps: 'appsView', tasks: 'taskFilter', glassTone: 'glassTone' }[data.switch];
+          const key = { perf: 'performance', range: 'range', files: 'filesView', tasks: 'taskFilter', glassTone: 'glassTone' }[data.switch];
           if (data.switch === 'files' && state.filesView !== data.value) state.message = '';
           state[key] = data.value;
           if (['perf','range'].includes(data.switch)) state.sample = null;
@@ -1625,6 +1955,12 @@
         if (key === 'sample') inspect(Number(element.value));
         if (['scenario','folder','remote','command','appQuery'].includes(key)) state[key] = element.value;
         if (key === 'appQuery') appList();
+        if (key === 'qaQuery') { state.qaQuery = element.value; renderNodes(); }
+        if (key === 'qaValue') {
+          state.qaValue = element.value;
+          main.querySelector('[data-ready="step"]').disabled = Boolean(qaDraftError());
+          main.querySelector('[data-qa-error]').textContent = state.qaValue ? qaDraftError() : '';
+        }
         if (key === 'folder') main.querySelector('[data-ready="send"]').disabled = !device().online || !state.files.length || !state.folder.startsWith('/');
         if (key === 'remote') {
           const valid = state.remote.startsWith('/');
@@ -1635,25 +1971,51 @@
         if (key === 'command') main.querySelector('[data-ready="command"]').disabled = !device().online || !state.command.trim();
       });
 
+      modal.addEventListener('click',event => {
+        if (!event.target.matches('[data-folder-list]')) return;
+        const selected = event.target.querySelector('input:checked');
+        if (selected) selected.checked = false;
+        pickPath(picker.path + '/');
+      });
+
       modal.addEventListener('dblclick',(event) => {
         const row = event.target.closest('.s-path-row label')?.parentElement;
         const open = row?.querySelector('[data-action="view-folder"]');
         if (open) showFolder(open.dataset.path);
       });
 
+      modal.addEventListener('keydown',event => {
+        if (!modal.querySelector('.s-picker')) return;
+        const shortcuts = {ArrowLeft:'[data-offset="-1"]',ArrowRight:'[data-offset="1"]',ArrowUp:'[data-folder-up]'};
+        if (event.altKey && shortcuts[event.key]) {
+          event.preventDefault();
+          modal.querySelector(shortcuts[event.key]).click();
+        } else if (event.key === 'Enter' && event.target.name === 's-picker-path') {
+          event.preventDefault();
+          const open = event.target.closest('.s-path-row').querySelector('button');
+          if (open) open.click();
+          else { pickPath(event.target.value); modal.querySelector('[data-action="accept-folder"]').click(); }
+        }
+      });
+
       root.addEventListener('change',(event) => {
         const element = event.target;
-        if (element.name === 's-picker-path') { updatePickLabel(element.value); return; }
+        if (element.name === 's-picker-path') { pickPath(element.value); return; }
         const key = element.dataset.field;
         if (key === 'glassAmount') { storeView(); return; }
         if (key === 'file-picker') { queueFiles(element.files); return; }
-        if (['audio','autoScan'].includes(key)) { state[key] = element.checked; return; }
+        if (['audio','autoScan','qaRetry'].includes(key)) { state[key] = element.checked; return; }
         if (key === 'duration') state.duration = Number(element.value);
         else if (key === 'history') state.command = element.value;
+        else if (key === 'presetCommand') choosePreset(element.value);
         else if (key === 'connectMode') { state.connectMode = element.value; connectDialog(); return; }
-        else if (['theme','compare','report','exportFormat','qaNode','qaAction','preset'].includes(key)) state[key] = element.value;
+        else if (key === 'qaAction') {
+          state.qaValue = needsNode(element.value) ? (needsNode(state.qaAction) ? state.qaValue : qaNodes[state.qaNode]?.[0] ?? '') : '';
+          state.qaAction = element.value;
+        }
+        else if (['theme','report','exportFormat','preset'].includes(key)) state[key] = element.value;
         else return;
-        if (key === 'report') state.sample = null;
+        if (key === 'report') { state.sample = null; state.hidden.report.clear(); }
         render();
         if (key === 'theme') storeView();
       });
@@ -1690,13 +2052,13 @@
         });
       }
 
-      const reportFixture = (key, name, scenario, reason, count) => ({
-        id: key + '-' + count, device: key, name, scenario, reason,
-        samples: Array.from({ length: count },(_,index) => makeSample(index + 1,key)),
+      const reportFixture = (key, name, scenario, reason, count, legacy = false) => ({
+        id: key + '-' + count, device: key, name, scenario, reason, legacy,
+        samples: Array.from({ length: count },(_,index) => makeSample(index + 1,key,legacy)),
       });
       state.reports.push(
         reportFixture('pixel','12-04 10:06','商品列表连续滚动','检测完成',30),
-        reportFixture('pixel','12-04 09:42','商品详情页切换','手动结束',18),
+        reportFixture('pixel','12-04 09:42','商品详情页切换','手动结束',18,true),
         reportFixture('lab','12-04 10:02','列表与图片加载','检测完成',30),
       );
       state.tasks.push({ title: '设备文件已获取', detail: 'demo.log', device: 'Pixel 8', time: '10:04:22' });
@@ -1706,7 +2068,8 @@
         const theme = saved?.privateContent?.theme;
         if (selection && Object.hasOwn(pages,selection.page)) state.page = selection.page;
         if (selection && Object.hasOwn(devices,selection.device) && !state.session) state.device = selection.device;
-        if (selection && Object.hasOwn(metrics,selection.metric)) state.metric = selection.metric;
+        const usage = saved?.privateContent?.usage;
+        if (usage && typeof usage === 'object' && !Array.isArray(usage)) state.usage = usage;
         if (['live','report'].includes(selection?.performance)) state.performance = selection.performance;
         if (appearances.some(([key]) => key === theme)) state.theme = theme;
         if (['system','light','dark'].includes(saved?.privateContent?.glassTone)) state.glassTone = saved?.privateContent?.glassTone;

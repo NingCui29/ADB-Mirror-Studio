@@ -4,6 +4,7 @@ using AdbMirrorStudio.Application.Updates;
 using AdbMirrorStudio.Domain.Mirroring;
 using AdbMirrorStudio.Domain.Devices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -26,6 +27,7 @@ public sealed partial class MainPage : Page
     private string _glassTheme = "Glass";
     private bool _shutdown;
     private bool _synchronizingNavigation;
+    private bool _railExpanded;
     private string _selectedSection = "screen";
     private FrameworkElement _performanceTabs = null!;
     private StudioDialog? _workspaceDialog;
@@ -34,6 +36,8 @@ public sealed partial class MainPage : Page
     public MainPage()
     {
         InitializeComponent();
+        WorkspaceLayoutStates.CurrentStateChanged += (_, _) => UpdateRailLayout();
+        UpdateRailLayout();
         _systemEffects.ColorValuesChanged += SystemToneChanged;
         _systemEffects.AdvancedEffectsEnabledChanged += SystemEffectsChanged;
         GlassAmount.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(GlassPointerChanged), true);
@@ -58,6 +62,41 @@ public sealed partial class MainPage : Page
         AddHandler(KeyDownEvent, new KeyEventHandler(MainPage_KeyDown), true);
     }
 
+    private void RailToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _railExpanded = !_railExpanded;
+        UpdateRailLayout();
+    }
+
+    private void UpdateRailLayout()
+    {
+        var workspace = WorkspaceLayoutStates.CurrentState?.Name;
+        var compact = workspace == nameof(CompactWorkspace);
+        var iconsOnly = !compact && !_railExpanded;
+        var labels = iconsOnly ? Visibility.Collapsed : Visibility.Visible;
+        var expandedWidth = workspace == nameof(MediumWorkspace) ? 154 : 194;
+        WorkspaceRailColumn.Width = new GridLength(compact ? 0 : iconsOnly ? 64 : expandedWidth);
+        RailCommands.Orientation = iconsOnly ? Orientation.Vertical : Orientation.Horizontal;
+        RailDeviceCount.Visibility = RailDeviceDetails.Visibility = labels;
+        RailDeviceIcon.Visibility = iconsOnly ? Visibility.Visible : Visibility.Collapsed;
+        RailToggleIcon.Glyph = _railExpanded ? "\uE76B" : "\uE700";
+        var action = _railExpanded ? "收起导航栏" : "展开导航栏";
+        AutomationProperties.SetName(RailToggleButton, action);
+        ToolTipService.SetToolTip(RailToggleButton, action);
+        foreach (var item in Navigation.Items.Concat(FooterNavigation.Items).OfType<ListViewItem>())
+        {
+            if (iconsOnly) item.MinWidth = 0;
+            else item.ClearValue(MinWidthProperty);
+            item.HorizontalContentAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            ToolTipService.SetToolTip(item, iconsOnly ? AutomationProperties.GetName(item) : null);
+            if (item.Content is not Panel panel) continue;
+            foreach (var label in panel.Children.OfType<TextBlock>()) label.Visibility = labels;
+        }
+        Grid.SetColumn(ActiveTaskBadge, iconsOnly ? 0 : 2);
+        ActiveTaskBadge.Margin = iconsOnly ? new Thickness(10, -14, -10, 0) : new Thickness(8, 0, 0, 0);
+        RailTaskLabel.Margin = new Thickness(compact || iconsOnly ? 0 : 8, 0, 0, 0);
+    }
+
     // WinUI cannot await event handlers. Application.UnhandledException is the
     // global barrier for the async void handlers below; periodic sources are guarded
     // locally as well so one failing device operation cannot flood the crash log.
@@ -67,6 +106,13 @@ public sealed partial class MainPage : Page
         var titleSize = args.NewSize.Width * 0.032;
         WorkspaceTitle.FontSize = Math.Clamp(titleSize, 24, 28);
         TasksHeading.FontSize = SettingsHeading.FontSize = Math.Clamp(titleSize, 25, 34);
+    }
+
+    private void UiTestScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var padding = UiTestScrollViewer.Padding;
+        UiTestWorkspace.SetViewport(e.NewSize.Width - padding.Left - padding.Right,
+            e.NewSize.Height - padding.Top - padding.Bottom);
     }
 
     private void Guard(Func<Task> operation)
@@ -89,7 +135,7 @@ public sealed partial class MainPage : Page
     private void SelectSection(string section)
     {
         if (PageViews is null || ScreenScrollViewer is null) return;
-        if (section is not ("screen" or "performance" or "files" or "apps" or "terminal" or "tasks" or "settings"))
+        if (section is not ("screen" or "performance" or "ui-test" or "files" or "apps" or "terminal" or "tasks" or "settings"))
             section = "screen";
 
         if (_selectedSection != section && ViewModel is { StatusSeverity: InfoBarSeverity.Success } previousPage)
@@ -117,14 +163,15 @@ public sealed partial class MainPage : Page
         UpdateWorkspaceContent();
         WorkspaceDeviceDetails.Visibility = section == "screen" ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceTransferHistory.Visibility = section == "files" ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceAppsTabs.Visibility = section == "apps" ? Visibility.Visible : Visibility.Collapsed;
         _performanceTabs.Visibility = section == "performance" ? Visibility.Visible : Visibility.Collapsed;
+        UiTestScrollViewer.Visibility = section == "ui-test" ? Visibility.Visible : Visibility.Collapsed;
         FilesScrollViewer.Visibility = section == "files" ? Visibility.Visible : Visibility.Collapsed;
         AppsScrollViewer.Visibility = section == "apps" ? Visibility.Visible : Visibility.Collapsed;
         TerminalScrollViewer.Visibility = section == "terminal" ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceTitle.Text = section switch
         {
             "performance" => "性能检测",
+            "ui-test" => "界面测试",
             "files" => "文件管理",
             "apps" => "应用管理",
             "terminal" => "终端",
@@ -873,15 +920,11 @@ public sealed partial class MainPage : Page
     private void ShellCommandOption_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ViewModel is not { } model || sender is not ComboBox selector) return;
-        var command = selector.SelectedItem switch
-        {
-            ComboBoxItem { Tag: string preset } => preset,
-            string history => history,
-            _ => null
-        };
-        if (command is null) return;
+        var item = selector.SelectedItem;
+        if (item is not (ShellPreset or string)) return;
         selector.SelectedIndex = -1;
-        model.ShellCommand = command;
+        if (item is ShellPreset preset) Guard(() => model.SelectShellPresetAsync(preset));
+        else model.ShellCommand = (string)item;
         ShellCommandBox.Focus(FocusState.Programmatic);
         ShellCommandBox.Select(ShellCommandBox.Text.Length, 0);
     }
@@ -1516,7 +1559,7 @@ public sealed partial class MainPage : Page
             TaskSheet.Background = sheet;
             AppsListSheet.Background = sheet;
             TerminalSheet.Background = sheet;
-            AppsQaSheet.SetGlassSurface(sheet);
+            UiTestWorkspace.SetGlassSurface(sheet);
             PerformanceWorkspace.SetGlassSurface(sheet);
             GlassThemeOption.Background = WarmThemeOption.Background = DarkThemeOption.Background = controls;
             if (_mirrorFullscreen && Microsoft.UI.Xaml.Application.Current is App { MainWindow: { } main })
@@ -1534,7 +1577,7 @@ public sealed partial class MainPage : Page
             TaskSheet.ClearValue(Border.BackgroundProperty);
             AppsListSheet.ClearValue(Border.BackgroundProperty);
             TerminalSheet.ClearValue(Border.BackgroundProperty);
-            AppsQaSheet.SetGlassSurface(null);
+            UiTestWorkspace.SetGlassSurface(null);
             PerformanceWorkspace.SetGlassSurface(null);
             GlassThemeOption.ClearValue(RadioButton.BackgroundProperty);
             WarmThemeOption.ClearValue(RadioButton.BackgroundProperty);

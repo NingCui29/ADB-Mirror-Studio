@@ -53,11 +53,17 @@ internal sealed class StudioDialog : ContentDialog
     {
         if (XamlRoot is not { } root || !Active.TryAdd(root, this)) return ContentDialogResult.None;
         var picker = Content as FrameworkElement;
-        bool isPicker = picker?.Name == "DevicePickerContent";
+        double? pickerWidth = picker switch
+        {
+            DevicePathPicker => 724d,
+            { Name: "DevicePickerContent" } => 640d,
+            _ => null
+        };
         void FitWidth()
         {
-            double width = Math.Min(isPicker ? 640d : 405d, Math.Max(1d, root.Size.Width - 25d));
-            if (isPicker) picker!.Width = Math.Max(1d, width - 2 * StudioPopupMaterial.Insets.Left - 2);
+            double width = Math.Min(pickerWidth ?? 405d, Math.Max(1d, root.Size.Width - 25d));
+            if (pickerWidth.HasValue) picker!.Width = Math.Max(1d, width - 2 * StudioPopupMaterial.Insets.Left - 2);
+            if (picker is DevicePathPicker paths) paths.FitLayout(root.Size.Height);
             if (GetTemplateChild("BackgroundElement") is FrameworkElement surface)
             {
                 surface.MinWidth = 0;
