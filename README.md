@@ -8,22 +8,22 @@
 
 ## 下载
 
-当前发行版 **Mirror Studio 3.3.0**（`V3.3.0-2026.12.10`），适用于 Windows x64。
+当前发行版 **Mirror Studio 3.4.0**（`V3.4.0-2026.12.11`），适用于 Windows x64。
 
 - [安装版（推荐）][完整安装包]
-- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.3.0-2026.12.10/Mirror-Studio-V3.3.0-2026.12.10-win-x64.zip)
-- [3.2.0 → 3.3.0 增量安装包][增量安装包]
-- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.3.0-2026.12.10/ADB-Mirror-Studio-Setup-V3.3.0-2026.12.10-win-x64.exe)
-- [SHA-256 校验清单][校验清单] · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.3.0-2026.12.10/Mirror-Studio-V3.3.0-third-party-sources.zip)
-- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.3.0-2026.12.10)
+- [便携版](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.4.0-2026.12.11/Mirror-Studio-V3.4.0-2026.12.11-win-x64.zip)
+- [3.3.0 → 3.4.0 增量安装包][增量安装包]
+- [兼容安装包（供应用内更新使用）](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.4.0-2026.12.11/ADB-Mirror-Studio-Setup-V3.4.0-2026.12.11-win-x64.exe)
+- [SHA-256 校验清单][校验清单] · [第三方组件源码](https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.4.0-2026.12.11/Mirror-Studio-V3.4.0-third-party-sources.zip)
+- [GitHub 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.4.0-2026.12.11)
 
-已安装 `V3.2.0-2026.12.10` 的用户可在应用内升级，也可按[增量升级步骤](#增量升级步骤)手动升级。两个完整安装包内容相同，带 ADB 前缀的文件供旧版应用内更新使用。
+已安装 `V3.3.0-2026.12.10` 的用户可在应用内升级，也可按[增量升级步骤](#增量升级步骤)手动升级。两个完整安装包内容相同，带 ADB 前缀的文件供旧版应用内更新使用。
 
-## 3.3.0 更新
+## 3.4.0 更新
 
-- **文件传输**　新增「浏览…」，可从设备目录中选择上传位置或要下载的文件和目录。
-- **屏幕镜像**　画面方向或尺寸变化时，等待新画面期间会保留上一帧。
-- **工作区**　调整尚未选择设备时的提示和布局。
+- **界面测试**　从主导航进入，可读取控件树、编排和运行测试步骤。
+- **性能检测**　新增主屏 FPS 统计。实时和历史趋势图可切换显示指标，旧报告保留原有的前台窗口统计口径。
+- **设备路径与终端**　路径浏览支持后退、前进、上一级和常用位置。终端按使用记录排列常用命令。
 
 <details>
 <summary>展开完整功能列表</summary>
@@ -31,7 +31,7 @@
 [查看确认版交互原型](docs/prototypes/mirror-studio-mirroring.html)
 
 - USB、IPv4、IPv6 和主机名 ADB 连接
-- 左侧提供可搜索的设备选择器，以及屏幕镜像、性能检测、文件管理、应用管理和终端入口。底部提供任务中心与设置
+- 左侧提供可搜索的设备选择器，以及屏幕镜像、性能检测、界面测试、文件管理、应用管理和终端入口。底部提供任务中心与设置
 - 屏幕镜像在主窗口显示实时画面，支持键盘、鼠标、截图和全屏。画质预设位于设置
 - 任务中心按状态查看镜像会话、传输任务和录屏文件
 - 设置集中管理外观、设备刷新、系统健康、更新与本地数据
@@ -41,14 +41,14 @@
 - 流畅、均衡、高清、演示四档 scrcpy 镜像预设
 - 内嵌镜像支持 H.264 和 MKV 视频录制。可在画面工具栏开始或停止录屏
 - 独立窗口支持自动选择设备编码器、MP4/MKV 录屏和多窗口排列
-- 应用管理内可读取 Android 控件树、编排界面测试步骤，记录断言结果、截图和 Logcat
+- 在“界面测试”中可读取 Android 控件树、编排测试步骤，记录断言结果、截图和 Logcat
 - 镜像页的混合拖放按设备分批执行，任务中心可查看各 APK 安装与普通文件推送的结果
 - APK 覆盖安装
 - 多选、拖放、逐项状态和可取消的文件上传队列
 - 从设备下载文件或目录
 - 设备详情、电池、存储、截图和 Logcat 导出
 - 可开关的整机 CPU/GPU/内存/DDR 性能监测：默认关闭，开启后显示实时占用、最近 30 秒平均占用、CPU/GPU 温度及 DDR 频率；关闭后停止采样并隐藏指标
-- “性能检测”工作区支持定时或不限时采集 CPU、GPU、DDR、内存和前台应用 FPS，按检测查看全程趋势、缺失原因和复测信息，可导出 Markdown 报告或 CSV 采样明细
+- “性能检测”工作区支持定时或不限时采集 CPU、GPU、DDR、内存和主屏 FPS，按检测查看全程趋势、缺失原因和复测信息，可导出 Markdown 报告或 CSV 采样明细
 - 镜像工具栏提供返回、主屏、最近应用、电源、音量和截图快捷控制
 - 用户应用读取、启动、强制停止和确认卸载
 - 无需读取应用列表，直接按 Android 包名确认卸载
@@ -74,7 +74,7 @@
 
 ### 安装版
 
-1. 下载 `Mirror-Studio-Setup-V3.3.0-2026.12.10-win-x64.exe`。
+1. 下载 `Mirror-Studio-Setup-V3.4.0-2026.12.11-win-x64.exe`。
 2. 核对上方 SHA256 后运行安装程序。
 3. 从开始菜单打开 Mirror Studio。
 
@@ -82,24 +82,24 @@
 
 ### 增量升级步骤
 
-3.2.0 安装版可在「设置 → 系统维护」点击「检查更新」。出现增量包提示时，选择「下载更新」即可，也可以选择「下载完整包」。手动升级按以下步骤操作。
+3.3.0 安装版可在「设置 → 系统维护」点击「检查更新」。出现增量包提示时，选择「下载更新」即可，也可以选择「下载完整包」。手动升级按以下步骤操作。
 
-1. **确认来源版本。** 在 Mirror Studio 的「设置 → 系统维护」查看「正式发行版」。增量包适用于通过安装包安装的 `V3.2.0-2026.12.10`，版本号需要包含相同的打包日期。
-2. **手动下载。** 在 [3.3.0 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.3.0-2026.12.10)的附件中选择 [3.2.0 → 3.3.0 增量安装包][增量安装包]。
+1. **确认来源版本。** 在 Mirror Studio 的「设置 → 系统维护」查看「正式发行版」。增量包适用于通过安装包安装的 `V3.3.0-2026.12.10`，版本号需要包含相同的打包日期。
+2. **手动下载。** 在 [3.4.0 发布页](https://github.com/NingCui29/ADB-Mirror-Studio/releases/tag/V3.4.0-2026.12.11)的附件中选择 [3.3.0 → 3.4.0 增量安装包][增量安装包]。
 3. **核对 SHA-256。** 在下载目录打开 PowerShell，运行下方命令，把输出的 `Hash` 与 [SHA-256 校验清单][校验清单]中同名文件的哈希比较。两者一致后再运行安装器。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\ADB-Mirror-Studio-Update-V3.2.0-2026.12.10-to-V3.3.0-2026.12.10-win-x64.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\ADB-Mirror-Studio-Update-V3.3.0-2026.12.10-to-V3.4.0-2026.12.11-win-x64.exe'
    ```
 
 4. **运行增量包。** 停止正在进行的录屏并退出 Mirror Studio，双击下载的 EXE，按提示完成安装。增量包会自动使用原安装目录并保留应用设置。
-5. **确认升级。** 从开始菜单重新打开 Mirror Studio，在「正式发行版」一栏确认显示 `V3.3.0-2026.12.10`。
+5. **确认升级。** 从开始菜单重新打开 Mirror Studio，在「正式发行版」一栏确认显示 `V3.4.0-2026.12.11`。
 
 ### 何时使用完整安装包
 
-遇到以下情况，请使用 [3.3.0 完整安装包][完整安装包]。
+遇到以下情况，请使用 [3.4.0 完整安装包][完整安装包]。
 
-- 首次安装，或从其他完整版本号升级到 3.3.0。
+- 首次安装，或从其他完整版本号升级到 3.4.0。
 - 原安装目录被手动移动，或安装文件有缺失、被修改。
 - 增量安装器提示「无法应用增量更新」。运行完整安装包并覆盖原安装目录，可保留已有设置。
 
@@ -107,7 +107,7 @@
 
 ### 便携版
 
-1. 下载 `Mirror-Studio-V3.3.0-2026.12.10-win-x64.zip`。
+1. 下载 `Mirror-Studio-V3.4.0-2026.12.11-win-x64.zip`。
 2. 完整解压 ZIP，不要直接在压缩包中运行。
 3. 双击 `AdbMirrorStudio.App.exe`。
 
@@ -196,6 +196,7 @@
 
 ## 文档
 
+- [V3.4.0-2026.12.11 发行说明](commercial/RELEASE-NOTES-V3.4.0-2026.12.11.md)
 - [V3.3.0-2026.12.10 发行说明](commercial/RELEASE-NOTES-V3.3.0-2026.12.10.md)
 - [V3.2.0-2026.12.10 发行说明](commercial/RELEASE-NOTES-V3.2.0-2026.12.10.md)
 - [V3.1.0-2026.12.09 发行说明](commercial/RELEASE-NOTES-V3.1.0-2026.12.09.md)
@@ -236,6 +237,6 @@
 
 本项目仅应用于用户拥有或已获明确授权的 Android 设备。不得用于未经授权的访问、监控或数据复制。
 
-[完整安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.3.0-2026.12.10/Mirror-Studio-Setup-V3.3.0-2026.12.10-win-x64.exe
-[增量安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.3.0-2026.12.10/ADB-Mirror-Studio-Update-V3.2.0-2026.12.10-to-V3.3.0-2026.12.10-win-x64.exe
-[校验清单]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.3.0-2026.12.10/SHA256SUMS.txt
+[完整安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.4.0-2026.12.11/Mirror-Studio-Setup-V3.4.0-2026.12.11-win-x64.exe
+[增量安装包]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.4.0-2026.12.11/ADB-Mirror-Studio-Update-V3.3.0-2026.12.10-to-V3.4.0-2026.12.11-win-x64.exe
+[校验清单]: https://github.com/NingCui29/ADB-Mirror-Studio/releases/download/V3.4.0-2026.12.11/SHA256SUMS.txt
